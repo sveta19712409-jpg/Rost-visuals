@@ -1,12 +1,13 @@
 {
-	"required": true,
-	"package": "com.rost.visuals.mixin.client",
-	"compatibilityLevel": "JAVA_21",
-	"client": [
-		"WorldRendererMixin",
-		"GameRendererMixin"
-	],
-	"injectors": {
-		"defaultRequire": 1
-	}
+  "required": true,
+  "package": "com.rost.visuals.mixin.client",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "WorldRendererMixin",
+    "GameRendererMixin",
+    "LivingEntityRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
 }
