@@ -768,7 +768,213 @@ private static boolean isKeyJustPressed(long window, int keyCode) {
 			int bh = 18;
 			int bw = client.textRenderer.getWidth(fullStr) + 24;
 			int bx = (wmX >= 0) ? wmX : (sw - bw - 10);
-			int by = wmY;
+						drawRoundedRect(context, bx - 1, by - 1, bw + 2, bh + 2, 10, (accent & 0x00FFFFFF) | 0x66000000);
+			drawRoundedRect(context, bx, by, bw, bh, 9, bgAlpha);
+			drawRoundedRect(context, bx + 6, by + 6, 6, 6, 3, accent);
+
+			int curX = bx + 16;
+			context.drawText(client.textRenderer, "Rostvisual", curX, by + 5, accent, false);
+			curX += client.textRenderer.getWidth("Rostvisual");
+			context.drawText(client.textRenderer, "  |  " + nick + "  |  ", curX, by + 5, 0xFFFFFFFF, false);
+			curX += client.textRenderer.getWidth("  |  " + nick + "  |  ");
+			context.drawText(client.textRenderer, pingStr + "  |  " + fpsStr, curX, by + 5, 0xFFB0AFBE, false);
+		}
+
+		if (deathWaypointEnabled && !Double.isNaN(deathX)) {
+			int dist = (int) Math.round(Math.sqrt(
+					Math.pow(client.player.getX() - deathX, 2) +
+					Math.pow(client.player.getY() - deathY, 2) +
+					Math.pow(client.player.getZ() - deathZ, 2)));
+			String label = "Метка смерти ";
+			String distStr = dist + "м";
+			int dw = client.textRenderer.getWidth(label + distStr) + 22;
+			int dx = sw / 2 - dw / 2;
+			int dy = 26;
+
+			drawRoundedRect(context, dx - 1, dy - 1, dw + 2, 18, 10, (accent & 0x00FFFFFF) | 0x55000000);
+			drawRoundedRect(context, dx, dy, dw, 16, 9, bgAlpha);
+			drawRoundedRect(context, dx + 6, dy + 5, 6, 6, 3, accent);
+			context.drawText(client.textRenderer, label, dx + 15, dy + 4, 0xFFFFFFFF, false);
+			context.drawText(client.textRenderer, distStr, dx + 15 + client.textRenderer.getWidth(label), dy + 4, accent, false);
+		}
+
+		if (keybindsHudEnabled && !keyBindingsMap.isEmpty()) {
+			int kx = 10;
+			int ky = 28;
+			int rows = Math.min(5, keyBindingsMap.size());
+			int kw = 108;
+			int kh = 20 + rows * 12;
+
+			drawRoundedRect(context, kx - 1, ky - 1, kw + 2, kh + 2, 9, (accent & 0x00FFFFFF) | 0x44000000);
+			drawRoundedRect(context, kx, ky, kw, kh, 8, bgAlpha);
+			drawRoundedRect(context, kx + 6, ky + 6, 6, 6, 3, accent);
+			context.drawText(client.textRenderer, "Keybinds", kx + 15, ky + 5, 0xFFFFFFFF, false);
+
+			int ry = ky + 18;
+			int shown = 0;
+			for (Map.Entry<Integer, String> entry : keyBindingsMap.entrySet()) {
+				if (shown >= 5) break;
+				String act = getActionShortLabel(entry.getValue());
+				if (act.length() > 10) act = act.substring(0, 10);
+				String keyName = getKeyShortName(entry.getKey());
+				context.drawText(client.textRenderer, act, kx + 7, ry, 0xFF9A99A8, false);
+				int keyW = client.textRenderer.getWidth(keyName);
+				context.drawText(client.textRenderer, keyName, kx + kw - 7 - keyW, ry, getSecondaryTextColor(), false);
+				ry += 12;
+				shown++;
+			}
+		}
+
+		if (customCrosshairEnabled) {
+			int cx = sw / 2;
+			int cy = sh / 2;
+			context.fill(cx - 1, cy - 1, cx + 1, cy + 1, accent);
+			context.fill(cx - 6, cy, cx - 2, cy + 1, 0xFFFFFFFF);
+			context.fill(cx + 2, cy, cx + 6, cy + 1, 0xFFFFFFFF);
+			context.fill(cx, cy - 6, cx + 1, cy - 2, 0xFFFFFFFF);
+			context.fill(cx, cy + 2, cx + 1, cy + 6, 0xFFFFFFFF);
+		}
+
+		if (fallDamageEnabled && client.player.fallDistance > 3.0f && !client.player.isOnGround()) {
+			float dmg = Math.max(0.0f, client.player.fallDistance - 3.0f);
+			boolean lethal = dmg >= client.player.getHealth();
+			String fdStr = lethal
+					? String.format("☠ ПАДЕНИЕ: -%.1f HP (СМЕРТЬ)", dmg)
+					: String.format("⬇ ПАДЕНИЕ: -%.1f HP", dmg);
+			int fdw = client.textRenderer.getWidth(fdStr) + 16;
+			int fdx = sw / 2 - fdw / 2;
+			int fdy = sh - 56;
+			drawRoundedRect(context, fdx, fdy, fdw, 15, 7, 0xE6111116);
+			context.drawCenteredTextWithShadow(client.textRenderer, fdStr, sw / 2, fdy + 3, lethal ? 0xFFFF2E4C : 0xFFFACC15);
+		}
+
+		if (potionHudEnabled) {
+			Collection<StatusEffectInstance> effects = client.player.getStatusEffects();
+			if (!effects.isEmpty()) {
+				int pw = 122;
+				int ph = 20 + effects.size() * 13;
+				int px = (potX >= 0) ? potX : (sw - pw - 10);
+				int py = (potY >= 0) ? potY : (sh - ph - 36);
+
+				drawRoundedRect(context, px - 1, py - 1, pw + 2, ph + 2, 9, (accent & 0x00FFFFFF) | 0x44000000);
+				drawRoundedRect(context, px, py, pw, ph, 8, bgAlpha);
+				drawRoundedRect(context, px + 6, py + 6, 6, 6, 3, accent);
+				context.drawText(client.textRenderer, "Potions", px + 15, py + 5, 0xFFFFFFFF, false);
+
+				int rowY = py + 18;
+				for (StatusEffectInstance eff : effects) {
+					int effCol = 0xFF000000 | eff.getEffectType().value().getColor();
+					context.fill(px + 6, rowY, px + 8, rowY + 9, effCol);
+
+					String name = eff.getEffectType().value().getName().getString();
+					int amp = eff.getAmplifier();
+					if (amp == 1) name += " II";
+					else if (amp == 2) name += " III";
+					else if (amp >= 3) name += " " + (amp + 1);
+
+					int totalSec = eff.getDuration() / 20;
+					String timeStr = eff.isInfinite() ? "∞" : (totalSec >= 60 ? (totalSec / 60) + "m" + (totalSec % 60) + "s" : totalSec + "s");
+
+					int tw = client.textRenderer.getWidth(timeStr);
+					int maxNameW = pw - tw - 18;
+					while (name.length() > 3 && client.textRenderer.getWidth(name) > maxNameW) {
+						name = name.substring(0, name.length() - 1);
+					}
+
+					int timeColor = (!eff.isInfinite() && totalSec <= 10) ? 0xFFFF4D6D : 0xFF9A99A8;
+					context.drawText(client.textRenderer, name, px + 11, rowY + 1, 0xFFEAEAF2, false);
+					context.drawText(client.textRenderer, timeStr, px + pw - 6 - tw, rowY + 1, timeColor, false);
+					rowY += 13;
+				}
+			}
+		}
+
+		if (topHpEnabled) {
+			float myHp = Math.max(0.0f, client.player.getHealth());
+			float myAbs = Math.max(0.0f, client.player.getAbsorptionAmount());
+			String hpStr = myAbs > 0.0f
+					? String.format("❤ %.1f HP (+%.1f)", myHp, myAbs)
+					: String.format("❤ %.1f HP", myHp);
+
+			int bw = client.textRenderer.getWidth(hpStr) + 18;
+			int bx = sw / 2 - bw / 2;
+			int by = 48;
+
+			drawRoundedRect(context, bx, by, bw, 16, 8, bgAlpha);
+			int textColor = myHp <= 6.0f ? 0xFFFF4D6D : getSecondaryTextColor();
+			context.drawCenteredTextWithShadow(client.textRenderer, hpStr, sw / 2, by + 4, textColor);
+		}
+
+		if (keystrokesEnabled) {
+			int kx = 12;
+			int ky = sh / 2 - 20;
+			drawKeyBox(context, client, "W", kx + 22, ky, client.options.forwardKey.isPressed(), accent);
+			drawKeyBox(context, client, "A", kx, ky + 22, client.options.leftKey.isPressed(), accent);
+			drawKeyBox(context, client, "S", kx + 22, ky + 22, client.options.backKey.isPressed(), accent);
+			drawKeyBox(context, client, "D", kx + 44, ky + 22, client.options.rightKey.isPressed(), accent);
+		}
+
+		if (!targetHudEnabled || currentTarget == null) return;
+		LivingEntity target = currentTarget;
+
+		int width = 136;
+		int height = 42;
+		int x = thudX;
+		int y = (thudY >= 0) ? thudY : (sh - height - 38);
+
+		drawRoundedRect(context, x - 1, y - 1, width + 2, height + 2, 11, (accent & 0x00FFFFFF) | 0x66000000);
+		drawRoundedRect(context, x, y, width, height, 10, bgAlpha);
+
+		int headSize = 20;
+		int hx = x + 6;
+		int hy = y + 5;
+		if (target instanceof AbstractClientPlayerEntity playerTarget) {
+			PlayerSkinDrawer.draw(context, playerTarget.getSkin(), hx, hy, headSize);
+		} else {
+			drawRoundedRect(context, hx, hy, headSize, headSize, 6, getAccentSoftColor());
+			String letter = target.getName().getString().isEmpty() ? "?" : target.getName().getString().substring(0, 1).toUpperCase(Locale.ROOT);
+			context.drawCenteredTextWithShadow(client.textRenderer, letter, hx + headSize / 2, hy + 6, 0xFFFFFFFF);
+		}
+
+		String name = target.getName().getString();
+		if (name.length() > 11) name = name.substring(0, 11);
+		context.drawText(client.textRenderer, name, hx + headSize + 6, y + 6, 0xFFFFFFFF, false);
+
+		float hp = Math.max(0.0f, target.getHealth());
+		float maxHp = Math.max(1.0f, target.getMaxHealth());
+		animatedHealth = MathHelper.lerp(0.15f, animatedHealth, Math.min(hp, maxHp));
+
+		String hpText = String.format("%.0fhp", hp);
+		int hpw = client.textRenderer.getWidth(hpText);
+		context.drawText(client.textRenderer, hpText, x + width - 7 - hpw, y + 6, getSecondaryTextColor(), false);
+
+		int barX = hx + headSize + 6;
+		int barY = y + 18;
+		int barW = width - headSize - 19;
+		int filledW = (int) (barW * MathHelper.clamp(animatedHealth / maxHp, 0.0f, 1.0f));
+
+		drawRoundedRect(context, barX, barY, barW, 4, 2, 0xFF221F30);
+		int barColor = (hp / maxHp) > 0.30f ? accent : 0xFFFF4D6D;
+		drawRoundedRect(context, barX, barY, filledW, 4, 2, barColor);
+
+		List<EquipmentSlot> slots = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.OFFHAND);
+		int ix = barX;
+		for (EquipmentSlot slot : slots) {
+			ItemStack stack = target.getEquippedStack(slot);
+			if (!stack.isEmpty()) {
+				context.drawItem(stack, ix, y + 24);
+				ix += 16;
+			}
+		}
+	}
+
+	private void drawKeyBox(DrawContext context, MinecraftClient client, String label, int x, int y, boolean pressed, int accent) {
+		drawRoundedRect(context, x, y, 20, 20, 6, pressed ? accent : 0xB8121117);
+		int tw = client.textRenderer.getWidth(label);
+		context.drawText(client.textRenderer, label, x + (20 - tw) / 2, y + 6, pressed ? 0xFFFFFFFF : 0xFFB0AFBE, false);
+	}
+
+	
 		public static void saveConfig() {
 		saveConfigToPath(FabricLoader.getInstance().getConfigDir().resolve("rostvisuals.properties"));
 	}
