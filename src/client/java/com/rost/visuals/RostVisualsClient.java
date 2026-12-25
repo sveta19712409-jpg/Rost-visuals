@@ -883,7 +883,7 @@ public class RostVisualsClient implements ClientModInitializer {
 		} catch (Exception ignored) {
 		}
 	}
-	public static class WasterStyleScreen extends Screen {
+	public static class ModernDockScreen extends Screen {
 		private record ModuleCard(String name, String desc, Supplier<String> mode, Supplier<Boolean> enabled, Runnable toggle, Runnable cycle) {}
 		private int topTab = 0; // 0 = Visuals, 1 = HUD, 2 = Utilities, 3 = Binds, 4 = Theme
 		private int page = 0;
@@ -923,7 +923,7 @@ public class RostVisualsClient implements ClientModInitializer {
 				List.of(GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_KEY_LEFT_ALT, GLFW.GLFW_KEY_SPACE)
 		);
 
-		public WasterStyleScreen() {
+		public ModernDockScreen() {
 			super(Text.literal("Rostvisual"));
 			syncEditorFromSelectedKey();
 		}
