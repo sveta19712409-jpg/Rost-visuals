@@ -252,7 +252,227 @@ public class RostVisualsClient implements ClientModInitializer {
 				}
 			}
 
-			if (chinaHatEnabled && !client.options.getPerspective().isFirstPerson()) {
+						if (chinaHatEnabled && !client.options.getPerspective().isFirstPerson()) {
+				double baseX = client.player.getX();
+				double baseY = client.player.getY() + client.player.getHeight() + 0.10;
+				double baseZ = client.player.getZ();
+				int baseRgb = getAccentColor() & 0x00FFFFFF;
+
+				for (int ring = 0; ring < 3; ring++) {
+					double radius = 0.58 - ring * 0.21;
+					double ry = baseY + ring * 0.15;
+					int points = 20 - ring * 5;
+					for (int i = 0; i < points; i++) {
+						double angle = (Math.PI * 2.0 * i) / points + (client.player.age * 0.06);
+						double px = baseX + Math.cos(angle) * radius;
+						double pz = baseZ + Math.sin(angle) * radius;
+						int color = baseRgb;
+						if (chinaHatMode == 1) {
+							float hue = (float) (((System.currentTimeMillis() % 3000L) / 3000.0) + (i / (double) Math.max(1, points))) % 1.0f;
+							color = Color.HSBtoRGB(hue, 0.85f, 1.0f) & 0x00FFFFFF;
+						}
+						client.world.addParticleClient(new DustParticleEffect(color, 0.72f), px, ry, pz, 0, 0, 0);
+					}
+				}
+			}
+
+			boolean onGround = client.player.isOnGround();
+			if (jumpCirclesEnabled && wasOnGround && !onGround && client.player.getVelocity().y > 0.05) {
+				jumpCircles.add(new JumpCircle(client.player.getX(), client.player.getY() + 0.04, client.player.getZ()));
+			}
+			wasOnGround = onGround;
+
+			if (!jumpCircles.isEmpty()) {
+				DustParticleEffect circleDust = new DustParticleEffect(getAccentColor() & 0x00FFFFFF, 0.85f);
+				Iterator<JumpCircle> it = jumpCircles.iterator();
+				while (it.hasNext()) {
+					JumpCircle jc = it.next();
+					jc.age++;
+					double radius = 0.35 + jc.age * 0.11;
+					for (int i = 0; i < 24; i++) {
+						double a = (Math.PI * 2.0 * i) / 24.0;
+						client.world.addParticleClient(circleDust, jc.x + Math.cos(a) * radius, jc.y, jc.z + Math.sin(a) * radius, 0, 0, 0);
+					}
+					if (jc.age >= 12) it.remove();
+				}
+			}
+
+			if (auraTarget != null && auraTicks > 0) {
+				auraTicks--;
+				if (auraTarget.isAlive()) {
+					double tx = auraTarget.getX();
+					double ty = auraTarget.getY() + 0.2 + (8 - auraTicks) * 0.22;
+					double tz = auraTarget.getZ();
+					double r = 0.75 + Math.sin((8 - auraTicks) * 0.4) * 0.25;
+
+					for (int i = 0; i < 16; i++) {
+						double ang = (Math.PI * 2.0 * i) / 16.0 + auraTicks * 0.45;
+						double px = tx + Math.cos(ang) * r;
+						double pz = tz + Math.sin(ang) * r;
+
+						int rgb = switch (hitAuraMode) {
+							case 1 -> (i % 2 == 0) ? 0xFFE600 : 0xFFFF88;
+							case 2 -> Color.HSBtoRGB((float) (((System.currentTimeMillis() % 2000L) / 2000.0) + (i / 16.0)) % 1.0f, 0.9f, 1.0f) & 0x00FFFFFF;
+							case 3 -> (i % 2 == 0) ? 0x111116 : 0x2A2A35;
+							default -> (i % 2 == 0) ? 0xFFFFFF : (getAccentColor() & 0x00FFFFFF);
+						};
+
+						client.world.addParticleClient(new DustParticleEffect(rgb, 1.1f), px, ty, pz, 0, 0.03, 0);
+					}
+
+					if (hitAuraMode == 3) {
+						client.world.addParticleClient(ParticleTypes.SMOKE, tx + Math.cos(auraTicks) * 0.6,
+								ty + 0.3, tz + Math.sin(auraTicks) * 0.6, 0, 0.03, 0);
+					} else {
+						client.world.addParticleClient(ParticleTypes.END_ROD, tx + Math.cos(auraTicks) * 0.6,
+								ty + 0.3, tz + Math.sin(auraTicks) * 0.6, 0, 0.04, 0);
+					}
+				} else {
+					auraTarget = null;
+				}
+			}
+
+			if (client.targetedEntity instanceof LivingEntity targeted && targeted != client.player) {
+				currentTarget = targeted;
+				lastTargetTime = System.currentTimeMillis();
+			}
+
+			if (currentTarget != null) {
+				if (!currentTarget.isAlive()) {
+					triggerKillEffect(client.world, currentTarget);
+					currentTarget = null;
+					hitComboCount = 0;
+				} else if (System.currentTimeMillis() - lastTargetTime > 4000L) {
+					currentTarget = null;
+					hitComboCount = 0;
+				}
+			}
+
+			if (effectActive) {
+				effTicks++;
+				if (activeEffectType == 1) {
+					if (effTicks <= 5) {
+						double progress = effTicks / 5.0;
+						double hammerY = MathHelper.lerp(progress, effY + 12.0, effY + 0.5);
+						for (double dx = -0.6; dx <= 0.6; dx += 0.3) {
+							for (double dy = 0.0; dy <= 0.6; dy += 0.3) {
+								for (double dz = -0.35; dz <= 0.35; dz += 0.35) {
+									client.world.addParticleClient(ParticleTypes.END_ROD, effX + dx, hammerY + dy, effZ + dz, 0, -0.2, 0);
+								}
+							}
+						}
+						for (double hy = 0.7; hy <= 1.8; hy += 0.25) {
+							client.world.addParticleClient(ParticleTypes.ELECTRIC_SPARK, effX, hammerY + hy, effZ, 0, -0.2, 0);
+						}
+					} else {
+						if (effTicks == 6) {
+							LightningEntity lightning = new LightningEntity(EntityType.LIGHTNING_BOLT, client.world);
+							lightning.refreshPositionAfterTeleport(effX, effY, effZ);
+							lightning.setCosmetic(true);
+							client.world.addEntity(lightning);
+							for (int a = 0; a < 24; a++) {
+								double angle = (Math.PI * 2.0 * a) / 24.0;
+								client.world.addParticleClient(ParticleTypes.ELECTRIC_SPARK, effX, effY + 0.2, effZ,
+										Math.cos(angle) * 0.45, 0.05, Math.sin(angle) * 0.45);
+							}
+						}
+						for (int i = 0; i < 9; i++) {
+							double ox = (client.world.random.nextDouble() - 0.5) * 0.9;
+							double oz = (client.world.random.nextDouble() - 0.5) * 0.9;
+							double oy = client.world.random.nextDouble() * 1.8;
+							client.world.addParticleClient(ParticleTypes.SOUL_FIRE_FLAME, effX + ox, effY + oy, effZ + oz, 0, 0.14, 0);
+							client.world.addParticleClient(ParticleTypes.ELECTRIC_SPARK, effX + ox, effY + oy, effZ + oz, 0, 0.22, 0);
+						}
+					}
+					if (effTicks >= 22) effectActive = false;
+				} else if (activeEffectType == 2) {
+					if (effTicks <= 5) {
+						double t = effTicks / 5.0;
+						for (int step = 0; step <= 14; step++) {
+							double p = (step / 14.0) * t;
+							double px = MathHelper.lerp(p, effX + 3.5, effX);
+							double py = MathHelper.lerp(p, effY + 11.0, effY + 0.8);
+							double pz = MathHelper.lerp(p, effZ + 2.5, effZ);
+							client.world.addParticleClient(ParticleTypes.WAX_ON, px, py, pz, 0, 0, 0);
+						}
+					} else {
+						for (int i = 0; i < 8; i++) {
+							double ox = (client.world.random.nextDouble() - 0.5) * 1.0;
+							double oz = (client.world.random.nextDouble() - 0.5) * 1.0;
+							client.world.addParticleClient(ParticleTypes.WAX_ON, effX + ox, effY + 0.8, effZ + oz, 0, 0.16, 0);
+						}
+					}
+					if (effTicks >= 18) effectActive = false;
+				}
+			}
+
+			if (customSkyEnabled) {
+				if (skyMode == 1) client.world.getLevelProperties().setTimeOfDay(12850L);
+				else if (skyMode == 2) client.world.getLevelProperties().setTimeOfDay(18000L);
+				else if (skyMode == 3) client.world.getLevelProperties().setTimeOfDay(6000L);
+			}
+		});
+
+		AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
+			if (world.isClient() && entity instanceof LivingEntity living && entity != player) {
+				long now = System.currentTimeMillis();
+				if (currentTarget == living && now - lastHitMarkerTime < 3000L) {
+					hitComboCount++;
+				} else {
+					hitComboCount = 1;
+				}
+
+				currentTarget = living;
+				lastTargetTime = now;
+				lastHitMarkerTime = now;
+
+				if (hitAuraEnabled) {
+					auraTarget = living;
+					auraTicks = 8;
+				}
+
+				boolean isCrit = player.fallDistance > 0.0F
+						&& !player.isOnGround()
+						&& !player.isClimbing()
+						&& !player.isTouchingWater()
+						&& !player.hasStatusEffect(StatusEffects.BLINDNESS)
+						&& !player.hasVehicle();
+
+				if (isCrit && critSoundEnabled) {
+					SoundEvent sound = switch (critSoundMode) {
+						case 2 -> SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME;
+						case 3 -> SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP;
+						default -> SoundEvents.BLOCK_NOTE_BLOCK_BELL.value();
+					};
+					float pitch = (critSoundMode == 1) ? 1.6f : 1.25f;
+					world.playSound(player, living.getX(), living.getY(), living.getZ(), sound, SoundCategory.PLAYERS, 1.0f, pitch);
+				}
+
+				if (hitParticlesEnabled) {
+					SimpleParticleType type = switch (particleStyle) {
+						case 1 -> ParticleTypes.ENCHANT;
+						case 2 -> ParticleTypes.HEART;
+						default -> ParticleTypes.END_ROD;
+					};
+					int count = fpsBoostEnabled ? 8 : 14;
+					for (int i = 0; i < count; i++) {
+						double vx = (world.random.nextDouble() - 0.5) * 0.35;
+						double vy = world.random.nextDouble() * 0.25 + 0.05;
+						double vz = (world.random.nextDouble() - 0.5) * 0.35;
+						world.addParticleClient(type, living.getX(), living.getY() + living.getHeight() * 0.6, living.getZ(), vx, vy, vz);
+					}
+				}
+			}
+			return ActionResult.PASS;
+		});
+
+		HudElementRegistry.attachElementAfter(
+				VanillaHudElements.HOTBAR,
+				Identifier.of("rostvisuals", "target_hud"),
+				this::renderHud
+		);
+	}
+
 	private static boolean isKeyJustPressed(long window, int keyCode) {
 		boolean down = GLFW.glfwGetKey(window, keyCode) == GLFW.GLFW_PRESS;
 		if (down) {
