@@ -11,7 +11,14 @@ base {
 }
 
 repositories {
+	google()
+	mavenCentral()
 }
+	
+
+
+
+
 
 loom {
 	splitEnvironmentSourceSets()
