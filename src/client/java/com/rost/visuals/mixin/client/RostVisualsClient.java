@@ -1,4 +1,0 @@
-		"WorldRendererMixin",
-		"GameRendererMixin",
-		"LivingEntityRendererMixin"
-      
