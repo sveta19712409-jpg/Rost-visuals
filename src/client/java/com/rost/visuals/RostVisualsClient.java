@@ -360,7 +360,8 @@ public class RostVisualsClient implements ClientModInitializer {
 					groundPos = groundPos.down();
 				}
 				double gy = groundPos.getY() + 1.03;
-				float dmg = Math.max(0.0f, client.player.fallDistance - 3.0f);
+								float dmg = (float) Math.max(0.0, client.player.fallDistance - 3.0);
+
 				int ringCol = (dmg >= client.player.getHealth()) ? 0xFFFF2E4C : (dmg > 6.0f ? 0xFFFACC15 : 0xFF22C55E);
 				DustParticleEffect ringDust = new DustParticleEffect(ringCol, 0.95f);
 				for (int i = 0; i < 20; i++) {
