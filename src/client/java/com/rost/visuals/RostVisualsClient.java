@@ -23,8 +23,7 @@ import net.minecraft.client.gui.PlayerSkinDrawer;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.RenderLayers;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.util.InputUtil;
@@ -197,7 +196,7 @@ public class RostVisualsClient implements ClientModInitializer {
 			return ActionResult.PASS;
 		});
 
-		WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
+				WorldRenderEvents.END_MAIN.register(context -> {
 			MinecraftClient client = MinecraftClient.getInstance();
 			if (!chinaHatEnabled || client.player == null || client.options.getPerspective().isFirstPerson()) return;
 			if (context.matrices() == null || context.consumers() == null) return;
@@ -219,7 +218,7 @@ public class RostVisualsClient implements ClientModInitializer {
 			int gTop = (baseRgb >> 8) & 0xFF;
 			int bTop = baseRgb & 0xFF;
 
-			VertexConsumer lines = context.consumers().getBuffer(RenderLayer.getLines());
+			VertexConsumer lines = context.consumers().getBuffer(RenderLayers.getLines());
 			int segments = 64;
 			float radius = 0.64f;
 			float height = 0.36f;
