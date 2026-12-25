@@ -4,9 +4,8 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "WorldRendererMixin",
-    "GameRendererMixin",
-    "LivingEntityRendererMixin"
-  ],
+    "GameRendererMixin"
+],
   "injectors": {
     "defaultRequire": 1
   }
