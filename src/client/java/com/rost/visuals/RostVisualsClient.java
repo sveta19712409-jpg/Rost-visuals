@@ -1357,6 +1357,95 @@ private static boolean isKeyJustPressed(long window, int keyCode) {
 					ctx.drawText(this.textRenderer, "Удал.", px + cardW - 28, py + 14, 0xFFFF6B8B, false);
 					px += cardW + 4;
 				}
+							}
+		}
+
+		private void renderKeyboardBindsTab(DrawContext ctx, int x, int y, int w, int h, int accent) {
+			drawRoundedRect(ctx, x, y, w, 92, 7, 0xCC181721);
+
+			int keyGap = 2;
+			int keyH = 12;
+
+			for (int r = 0; r < KB_LABELS.size(); r++) {
+				int cols = KB_LABELS.get(r).size();
+				int ky = y + 4 + r * (keyH + 2);
+				int rowInnerW = w - 6;
+
+				if (r == 5) {
+					List<Integer> widths = List.of(32, 32, rowInnerW - 68);
+					int curX = x + 3;
+					for (int c = 0; c < 3; c++) {
+						int kw = widths.get(c);
+						drawSingleKey(ctx, curX, ky, kw, keyH, KB_LABELS.get(r).get(c), KB_CODES.get(r).get(c), accent);
+						curX += kw + keyGap;
+					}
+				} else {
+					int kw = (rowInnerW - keyGap * (cols - 1)) / cols;
+					int totalW = kw * cols + keyGap * (cols - 1);
+					int startX = x + (w - totalW) / 2;
+					for (int c = 0; c < cols; c++) {
+						int kx = startX + c * (kw + keyGap);
+						drawSingleKey(ctx, kx, ky, kw, keyH, KB_LABELS.get(r).get(c), KB_CODES.get(r).get(c), accent);
+					}
+				}
+			}
+
+			int py = y + 95;
+			int ph = h - 95;
+			drawRoundedRect(ctx, x, py, w, ph, 7, 0xCC181721);
+
+			String keyTitle = "Клавиша " + getSelectedKeyLabel() + " -> " + formatActionHuman(keyBindingsMap.get(selectedKeyCode));
+			ctx.drawText(this.textRenderer, keyTitle, x + 7, py + 4, 0xFFFFFFFF, false);
+
+			List<String> types = List.of("Команда", "Модуль", "Свап");
+			int tx = x + 7;
+			int ty = py + 15;
+			for (int i = 0; i < types.size(); i++) {
+				int tw = this.textRenderer.getWidth(types.get(i)) + 8;
+				boolean active = (actionType == i);
+				drawRoundedRect(ctx, tx, ty, tw, 13, 4, active ? accent : 0xFF242330);
+				ctx.drawText(this.textRenderer, types.get(i), tx + 4, ty + 3, active ? 0xFFFFFFFF : 0xFF9D9CAC, false);
+				tx += tw + 4;
+			}
+
+			int valY = py + 31;
+			int valW = w - 76;
+			drawRoundedRect(ctx, x + 7, valY, valW, 15, 4, 0xFF121117);
+
+			if (actionType == 0) {
+				String disp = typingCommand ? (cmdInput + "_") : cmdInput;
+				ctx.drawText(this.textRenderer, disp, x + 11, valY + 4, typingCommand ? 0xFFFFFFFF : getSecondaryTextColor(), false);
+			} else if (actionType == 1) {
+				ctx.drawText(this.textRenderer, ALL_MODULES.get(moduleIndex), x + 11, valY + 4, getSecondaryTextColor(), false);
+			} else {
+				String swapName = (swapIndex == 1) ? "Копьё+Рука" : "Булава+Меч";
+				ctx.drawText(this.textRenderer, swapName, x + 11, valY + 4, getSecondaryTextColor(), false);
+			}
+
+			int saveX = x + w - 65;
+			drawRoundedRect(ctx, saveX, valY, 32, 15, 4, accent);
+			ctx.drawText(this.textRenderer, "Ок", saveX + 10, valY + 4, 0xFFFFFFFF, false);
+
+			int delX = x + w - 30;
+			drawRoundedRect(ctx, delX, valY, 24, 15, 4, 0xFF2B2A36);
+			ctx.drawText(this.textRenderer, "Х", delX + 9, valY + 4, 0xFFFF6B8B, false);
+		}
+
+		private void drawSingleKey(DrawContext ctx, int kx, int ky, int kw, int kh, String lbl, int code, int accent) {
+			boolean selected = (code == selectedKeyCode);
+			boolean hasBind = keyBindingsMap.containsKey(code);
+			int bg = selected ? accent : (hasBind ? 0xFF2B283A : 0xFF22212D);
+			drawRoundedRect(ctx, kx, ky, kw, kh, 3, bg);
+
+			if (hasBind && !selected) {
+				ctx.fill(kx + 2, ky + kh - 2, kx + kw - 2, ky + kh - 1, accent);
+			}
+			int lw = this.textRenderer.getWidth(lbl);
+			ctx.drawText(this.textRenderer, lbl, kx + (kw - lw) / 2, ky + 2,
+					selected ? 0xFFFFFFFF : (hasBind ? getSecondaryTextColor() : 0xFFB0AFBE), false);
+		}
+
+
 		@Override
 		public boolean mouseClicked(Click click, boolean doubled) {
 			double mouseX = click.x();
