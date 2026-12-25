@@ -492,7 +492,35 @@ public class RostVisualsClient implements ClientModInitializer {
 						case 3 -> SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP;
 						default -> SoundEvents.BLOCK_NOTE_BLOCK_BELL.value();
 					};
-	private static boolean isKeyJustPressed(long window, int keyCode) {
+						float pitch = (critSoundMode == 1) ? 1.55f : 1.25f;
+					player.playSound(sound, 1.0f, pitch);
+				}
+
+				if (hitParticlesEnabled) {
+					SimpleParticleType type = switch (particleStyle) {
+						case 1 -> ParticleTypes.ENCHANT;
+						case 2 -> ParticleTypes.HEART;
+						default -> ParticleTypes.END_ROD;
+					};
+					int count = fpsBoostEnabled ? 8 : 14;
+					for (int i = 0; i < count; i++) {
+						double vx = (world.random.nextDouble() - 0.5) * 0.35;
+						double vy = world.random.nextDouble() * 0.25 + 0.05;
+						double vz = (world.random.nextDouble() - 0.5) * 0.35;
+						world.addParticleClient(type, true, true, living.getX(), living.getY() + living.getHeight() * 0.6, living.getZ(), vx, vy, vz);
+					}
+				}
+			}
+			return ActionResult.PASS;
+		});
+
+		HudElementRegistry.attachElementAfter(
+				VanillaHudElements.HOTBAR,
+				Identifier.of("rostvisuals", "target_hud"),
+				this::renderHud
+		);
+	}
+private static boolean isKeyJustPressed(long window, int keyCode) {
 		boolean down = GLFW.glfwGetKey(window, keyCode) == GLFW.GLFW_PRESS;
 		if (down) {
 			return pressedKeysCache.add(keyCode);
@@ -723,7 +751,187 @@ public class RostVisualsClient implements ClientModInitializer {
 			int bw = client.textRenderer.getWidth(fullStr) + 24;
 			int bx = (wmX >= 0) ? wmX : (sw - bw - 10);
 			int by = wmY;
-	public static class PulseStyleScreen extends Screen {
+		public static void saveConfig() {
+		saveConfigToPath(FabricLoader.getInstance().getConfigDir().resolve("rostvisuals.properties"));
+	}
+
+	public static void loadConfig() {
+		Path p = FabricLoader.getInstance().getConfigDir().resolve("rostvisuals.properties");
+		if (Files.exists(p)) loadConfigFromPath(p);
+	}
+
+	public static void saveConfigProfile(String profileName) {
+		String clean = profileName.replaceAll("[^a-zA-Z0-9_-]", "").toLowerCase(Locale.ROOT);
+		if (clean.isEmpty()) clean = "default";
+		saveConfigToPath(FabricLoader.getInstance().getConfigDir().resolve("rostvisuals_" + clean + ".properties"));
+	}
+
+	public static boolean loadConfigProfile(String profileName) {
+		String clean = profileName.replaceAll("[^a-zA-Z0-9_-]", "").toLowerCase(Locale.ROOT);
+		Path p = FabricLoader.getInstance().getConfigDir().resolve("rostvisuals_" + clean + ".properties");
+		if (Files.exists(p)) {
+			loadConfigFromPath(p);
+			saveConfig();
+			return true;
+		}
+		return false;
+	}
+
+	public static void deleteConfigProfile(String profileName) {
+		try {
+			String clean = profileName.replaceAll("[^a-zA-Z0-9_-]", "").toLowerCase(Locale.ROOT);
+			Files.deleteIfExists(FabricLoader.getInstance().getConfigDir().resolve("rostvisuals_" + clean + ".properties"));
+		} catch (Exception ignored) {
+		}
+	}
+
+	public static List<String> listConfigProfiles() {
+		List<String> profiles = new ArrayList<>();
+		try {
+			Path dir = FabricLoader.getInstance().getConfigDir();
+			try (var stream = Files.list(dir)) {
+				stream.forEach(p -> {
+					String fn = p.getFileName().toString();
+					if (fn.startsWith("rostvisuals_") && fn.endsWith(".properties")) {
+						profiles.add(fn.substring("rostvisuals_".length(), fn.length() - ".properties".length()));
+					}
+				});
+			}
+		} catch (Exception ignored) {
+		}
+		return profiles;
+	}
+
+	private static void saveConfigToPath(Path path) {
+		try {
+			Properties props = new Properties();
+			props.setProperty("handsEnabled", String.valueOf(handsEnabled));
+			props.setProperty("handsMode", String.valueOf(handsMode));
+			props.setProperty("chinaHatEnabled", String.valueOf(chinaHatEnabled));
+			props.setProperty("chinaHatMode", String.valueOf(chinaHatMode));
+			props.setProperty("hitAuraEnabled", String.valueOf(hitAuraEnabled));
+			props.setProperty("hitAuraMode", String.valueOf(hitAuraMode));
+			props.setProperty("killEffectEnabled", String.valueOf(killEffectEnabled));
+			props.setProperty("killEffectMode", String.valueOf(killEffectMode));
+			props.setProperty("totemEffectEnabled", String.valueOf(totemEffectEnabled));
+			props.setProperty("totemEffectMode", String.valueOf(totemEffectMode));
+			props.setProperty("fallDamageEnabled", String.valueOf(fallDamageEnabled));
+			props.setProperty("hitColorEnabled", String.valueOf(hitColorEnabled));
+			props.setProperty("hitParticlesEnabled", String.valueOf(hitParticlesEnabled));
+			props.setProperty("particleStyle", String.valueOf(particleStyle));
+			props.setProperty("jumpCirclesEnabled", String.valueOf(jumpCirclesEnabled));
+			props.setProperty("blockGridEnabled", String.valueOf(blockGridEnabled));
+			props.setProperty("chestFxEnabled", String.valueOf(chestFxEnabled));
+			props.setProperty("trailsEnabled", String.valueOf(trailsEnabled));
+			props.setProperty("customCrosshairEnabled", String.valueOf(customCrosshairEnabled));
+			props.setProperty("noHurtCamEnabled", String.valueOf(noHurtCamEnabled));
+			props.setProperty("watermarkEnabled", String.valueOf(watermarkEnabled));
+			props.setProperty("wmX", String.valueOf(wmX));
+			props.setProperty("wmY", String.valueOf(wmY));
+			props.setProperty("targetHudEnabled", String.valueOf(targetHudEnabled));
+			props.setProperty("thudX", String.valueOf(thudX));
+			props.setProperty("thudY", String.valueOf(thudY));
+			props.setProperty("potionHudEnabled", String.valueOf(potionHudEnabled));
+			props.setProperty("potX", String.valueOf(potX));
+			props.setProperty("potY", String.valueOf(potY));
+			props.setProperty("keybindsHudEnabled", String.valueOf(keybindsHudEnabled));
+			props.setProperty("deathWaypointEnabled", String.valueOf(deathWaypointEnabled));
+			props.setProperty("topHpEnabled", String.valueOf(topHpEnabled));
+			props.setProperty("keystrokesEnabled", String.valueOf(keystrokesEnabled));
+			props.setProperty("critSoundEnabled", String.valueOf(critSoundEnabled));
+			props.setProperty("critSoundMode", String.valueOf(critSoundMode));
+			props.setProperty("fullBrightEnabled", String.valueOf(fullBrightEnabled));
+			props.setProperty("customSkyEnabled", String.valueOf(customSkyEnabled));
+			props.setProperty("skyMode", String.valueOf(skyMode));
+			props.setProperty("noWeatherEnabled", String.valueOf(noWeatherEnabled));
+			props.setProperty("autoSprintEnabled", String.valueOf(autoSprintEnabled));
+			props.setProperty("autoFishEnabled", String.valueOf(autoFishEnabled));
+			props.setProperty("fpsBoostEnabled", String.valueOf(fpsBoostEnabled));
+			props.setProperty("hudTheme", String.valueOf(hudTheme));
+			props.setProperty("glassBlur", String.valueOf(glassBlur));
+
+			StringBuilder sb = new StringBuilder();
+			for (Map.Entry<Integer, String> e : keyBindingsMap.entrySet()) {
+				if (e.getKey() > 0 && e.getValue() != null && !e.getValue().isEmpty()) {
+					if (!sb.isEmpty()) sb.append(";;");
+					sb.append(e.getKey()).append("=>").append(e.getValue());
+				}
+			}
+			props.setProperty("keyBindingsMap", sb.toString());
+
+			try (OutputStream out = Files.newOutputStream(path)) {
+				props.store(out, "Rost Visuals Config");
+			}
+		} catch (Exception ignored) {
+		}
+	}
+
+	private static void loadConfigFromPath(Path path) {
+		try {
+			Properties props = new Properties();
+			try (InputStream in = Files.newInputStream(path)) {
+				props.load(in);
+			}
+			handsEnabled = Boolean.parseBoolean(props.getProperty("handsEnabled", "false"));
+			handsMode = Integer.parseInt(props.getProperty("handsMode", "0"));
+			chinaHatEnabled = Boolean.parseBoolean(props.getProperty("chinaHatEnabled", "false"));
+			chinaHatMode = Integer.parseInt(props.getProperty("chinaHatMode", "0"));
+			hitAuraEnabled = Boolean.parseBoolean(props.getProperty("hitAuraEnabled", "false"));
+			hitAuraMode = Integer.parseInt(props.getProperty("hitAuraMode", "0"));
+			killEffectEnabled = Boolean.parseBoolean(props.getProperty("killEffectEnabled", "false"));
+			killEffectMode = Integer.parseInt(props.getProperty("killEffectMode", "1"));
+			totemEffectEnabled = Boolean.parseBoolean(props.getProperty("totemEffectEnabled", "true"));
+			totemEffectMode = Integer.parseInt(props.getProperty("totemEffectMode", "0"));
+			fallDamageEnabled = Boolean.parseBoolean(props.getProperty("fallDamageEnabled", "true"));
+			hitColorEnabled = Boolean.parseBoolean(props.getProperty("hitColorEnabled", "false"));
+			hitParticlesEnabled = Boolean.parseBoolean(props.getProperty("hitParticlesEnabled", "false"));
+			particleStyle = Integer.parseInt(props.getProperty("particleStyle", "0"));
+			jumpCirclesEnabled = Boolean.parseBoolean(props.getProperty("jumpCirclesEnabled", "false"));
+			blockGridEnabled = Boolean.parseBoolean(props.getProperty("blockGridEnabled", "false"));
+			chestFxEnabled = Boolean.parseBoolean(props.getProperty("chestFxEnabled", "false"));
+			trailsEnabled = Boolean.parseBoolean(props.getProperty("trailsEnabled", "false"));
+			customCrosshairEnabled = Boolean.parseBoolean(props.getProperty("customCrosshairEnabled", "false"));
+			noHurtCamEnabled = Boolean.parseBoolean(props.getProperty("noHurtCamEnabled", "false"));
+			watermarkEnabled = Boolean.parseBoolean(props.getProperty("watermarkEnabled", "true"));
+			wmX = Integer.parseInt(props.getProperty("wmX", "-1"));
+			wmY = Integer.parseInt(props.getProperty("wmY", "26"));
+			targetHudEnabled = Boolean.parseBoolean(props.getProperty("targetHudEnabled", "true"));
+			thudX = Integer.parseInt(props.getProperty("thudX", "12"));
+			thudY = Integer.parseInt(props.getProperty("thudY", "-1"));
+			potionHudEnabled = Boolean.parseBoolean(props.getProperty("potionHudEnabled", "true"));
+			potX = Integer.parseInt(props.getProperty("potX", "-1"));
+			potY = Integer.parseInt(props.getProperty("potY", "-1"));
+			keybindsHudEnabled = Boolean.parseBoolean(props.getProperty("keybindsHudEnabled", "true"));
+			deathWaypointEnabled = Boolean.parseBoolean(props.getProperty("deathWaypointEnabled", "true"));
+			topHpEnabled = Boolean.parseBoolean(props.getProperty("topHpEnabled", "false"));
+			keystrokesEnabled = Boolean.parseBoolean(props.getProperty("keystrokesEnabled", "false"));
+			critSoundEnabled = Boolean.parseBoolean(props.getProperty("critSoundEnabled", "false"));
+			critSoundMode = Integer.parseInt(props.getProperty("critSoundMode", "1"));
+			fullBrightEnabled = Boolean.parseBoolean(props.getProperty("fullBrightEnabled", "false"));
+			customSkyEnabled = Boolean.parseBoolean(props.getProperty("customSkyEnabled", "false"));
+			skyMode = Integer.parseInt(props.getProperty("skyMode", "1"));
+			noWeatherEnabled = Boolean.parseBoolean(props.getProperty("noWeatherEnabled", "false"));
+			autoSprintEnabled = Boolean.parseBoolean(props.getProperty("autoSprintEnabled", "false"));
+			autoFishEnabled = Boolean.parseBoolean(props.getProperty("autoFishEnabled", "false"));
+			fpsBoostEnabled = Boolean.parseBoolean(props.getProperty("fpsBoostEnabled", "false"));
+			hudTheme = Integer.parseInt(props.getProperty("hudTheme", "0"));
+			glassBlur = Boolean.parseBoolean(props.getProperty("glassBlur", "true"));
+
+			keyBindingsMap.clear();
+			String mapStr = props.getProperty("keyBindingsMap", "");
+			if (!mapStr.isEmpty()) {
+				for (String item : mapStr.split(";;")) {
+					String[] kv = item.split("=>", 2);
+					if (kv.length == 2) {
+						keyBindingsMap.put(Integer.parseInt(kv[0]), kv[1]);
+					}
+				}
+			}
+		} catch (Exception ignored) {
+		}
+	}
+
+			public static class PulseStyleScreen extends Screen {
 		private record ModuleCard(String name, String desc, Supplier<String> mode, Supplier<Boolean> enabled, Runnable toggle, Runnable cycle) {}
 		private int topTab = 0; // 0 = Visuals, 1 = HUD, 2 = Utilities, 3 = Binds, 4 = Gear & Configs
 		private int page = 0;
