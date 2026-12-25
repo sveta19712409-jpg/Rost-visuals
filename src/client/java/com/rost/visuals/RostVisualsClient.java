@@ -21,11 +21,13 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.PlayerSkinDrawer;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.EntityType;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LightningEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
@@ -41,6 +43,7 @@ import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
+import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
@@ -64,49 +67,54 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 public class RostVisualsClient implements ClientModInitializer {
-	// Бой (Combat FX)
-	public static boolean killEffectEnabled = false;
-	public static int killEffectMode = 1;      // 1 = Молот Тора, 2 = Золотое копьё, 3 = Неон-взрыв
-	public static boolean hitAuraEnabled = false;
-	public static int hitAuraMode = 0;         // 0 = В цвет GUI, 1 = Жёлтый, 2 = Радуга, 3 = Чёрный
-	public static boolean hitParticlesEnabled = false;
-	public static int particleStyle = 0;       // 0 = Звёзды, 1 = Магия, 2 = Сердечки
-	public static boolean critSoundEnabled = false;
-	public static int critSoundMode = 1;       // 1 = Колокольчик, 2 = Аметист, 3 = Опыт
-	public static boolean hitMarkerEnabled = false;
-
-	// Визуал (Visuals)
+	// Visuals (14 модулей)
+	public static boolean handsEnabled = false;
+	public static int handsMode = 0;           // 0 = Компакт PvP, 1 = Маленькие, 2 = Стиль 1.8
 	public static boolean chinaHatEnabled = false;
-	public static int chinaHatMode = 0;        // 0 = В цвет темы, 1 = Радуга
+	public static int chinaHatMode = 0;        // 0 = Тема GUI, 1 = Радуга
+	public static boolean hitAuraEnabled = false;
+	public static int hitAuraMode = 0;         // 0 = Тема GUI, 1 = Жёлтый, 2 = Радуга, 3 = Чёрный
+	public static boolean killEffectEnabled = false;
+	public static int killEffectMode = 1;      // 1..6 (Молот, Копьё, Салют, Сгорание, Заморозка, Сингулярность)
+	public static boolean totemEffectEnabled = true;
+	public static int totemEffectMode = 0;     // 0..4 (Феникс, Душа, Оковы, Джокер, Сбой)
+	public static boolean fallDamageEnabled = true;
+	public static boolean hitColorEnabled = false;
+	public static boolean hitParticlesEnabled = false;
+	public static int particleStyle = 0;       // 0 = Звёзды, 1 = Магия, 2 = Сердца
 	public static boolean jumpCirclesEnabled = false;
 	public static boolean blockGridEnabled = false;
 	public static boolean chestFxEnabled = false;
 	public static boolean trailsEnabled = false;
-	public static boolean fullBrightEnabled = false;
+	public static boolean customCrosshairEnabled = false;
 	public static boolean noHurtCamEnabled = false;
-	public static boolean fpsBoostEnabled = false;
 
-	// Мир (World)
+	// HUD (7 модулей, без хитмаркера)
+	public static boolean watermarkEnabled = true;
+	public static int wmX = -1, wmY = 26;
+	public static boolean targetHudEnabled = true;
+	public static int thudX = 12, thudY = -1;
+	public static boolean potionHudEnabled = true;
+	public static int potX = -1, potY = -1;
+	public static boolean keybindsHudEnabled = true;
+	public static boolean deathWaypointEnabled = true;
+	public static boolean topHpEnabled = false;
+	public static boolean keystrokesEnabled = false;
+
+	// Utilities (7 модулей)
+	public static boolean critSoundEnabled = false;
+	public static int critSoundMode = 1;       // 1 = Колокол, 2 = Аметист, 3 = Опыт
+	public static boolean fullBrightEnabled = false;
 	public static boolean customSkyEnabled = false;
 	public static int skyMode = 1;             // 1 = Закат, 2 = Ночь, 3 = День
 	public static boolean noWeatherEnabled = false;
 	public static boolean autoSprintEnabled = false;
+	public static boolean autoFishEnabled = false;
+	public static boolean fpsBoostEnabled = false;
 
-	// HUD и координаты для перетаскивания пальцем (Drag HUD)
-	public static boolean watermarkEnabled = true;
-	public static int wmX = 10, wmY = 28;
-
-	public static boolean targetHudEnabled = false;
-	public static int thudX = -1, thudY = -1;
-
-	public static boolean potionHudEnabled = false;
-	public static int potX = 10, potY = -1;
-
-	public static boolean topHpEnabled = false;
-	public static boolean keystrokesEnabled = false;
-
-	// Тема GUI (0 = Фиолетовый, 1 = Голубой, 2 = Малиновый, 3 = Золотой)
+	// Тема и стекло
 	public static int hudTheme = 0;
+	public static boolean glassBlur = true;
 
 	public static final Map<Integer, String> keyBindingsMap = new HashMap<>();
 	private static final Set<Integer> pressedKeysCache = new HashSet<>();
@@ -116,7 +124,6 @@ public class RostVisualsClient implements ClientModInitializer {
 	private static float animatedHealth = 20.0f;
 	private static KeyBinding menuKey;
 
-	private static long lastHitMarkerTime = 0L;
 	private static boolean wasOnGround = true;
 
 	private static boolean effectActive = false;
@@ -127,10 +134,18 @@ public class RostVisualsClient implements ClientModInitializer {
 	private static LivingEntity auraTarget = null;
 	private static int auraTicks = 0;
 
+	private static LivingEntity totemTarget = null;
+	private static int totemTicks = 0;
+
 	private static double chestFxX, chestFxY, chestFxZ;
 	private static int chestFxTicks = 0;
 
 	private static double lastTrailX = Double.NaN, lastTrailY = Double.NaN, lastTrailZ = Double.NaN;
+
+	// Метка смерти (Death Waypoint)
+	private static double deathX = Double.NaN, deathY = Double.NaN, deathZ = Double.NaN;
+	private static boolean wasDead = false;
+	private static int autoFishCooldown = 0;
 
 	private static class JumpCircle {
 		final double x, y, z;
@@ -158,7 +173,7 @@ public class RostVisualsClient implements ClientModInitializer {
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
 				dispatcher.register(ClientCommandManager.literal("rv").executes(context -> {
 					MinecraftClient client = MinecraftClient.getInstance();
-					client.send(() -> client.setScreen(new ModernDockScreen()));
+					client.send(() -> client.setScreen(new PulseStyleScreen()));
 					return 1;
 				}))
 		);
@@ -182,9 +197,32 @@ public class RostVisualsClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (menuKey.wasPressed()) {
-				client.setScreen(new ModernDockScreen());
+				client.setScreen(new PulseStyleScreen());
 			}
 			if (client.player == null || client.world == null) return;
+
+			// Запоминание координат смерти для плашки "Метка смерти 13м"
+			if (client.player.isDead() || client.player.getHealth() <= 0.0f) {
+				if (!wasDead) {
+					deathX = client.player.getX();
+					deathY = client.player.getY();
+					deathZ = client.player.getZ();
+					wasDead = true;
+				}
+			} else {
+				wasDead = false;
+			}
+
+			// Auto Fish (подсечка при поклёвке)
+			if (autoFishEnabled) {
+				if (autoFishCooldown > 0) autoFishCooldown--;
+				if (client.player.fishHook != null && autoFishCooldown == 0 && client.interactionManager != null) {
+					if (client.player.fishHook.getVelocity().y < -0.08 && client.player.fishHook.isTouchingWater()) {
+						client.interactionManager.interactItem(client.player, Hand.MAIN_HAND);
+						autoFishCooldown = 25;
+					}
+				}
+			}
 
 			if (client.currentScreen == null) {
 				long window = client.getWindow().getHandle();
@@ -211,109 +249,106 @@ public class RostVisualsClient implements ClientModInitializer {
 				client.world.setThunderGradient(0.0f);
 			}
 
-			// Яркий след при движении (непрозрачный цвет 0xFF000000 | rgb + принудительный рендер)
 			if (trailsEnabled) {
 				double px = client.player.getX();
-				double py = client.player.getY() + 0.15;
+				double py = client.player.getY() + 0.16;
 				double pz = client.player.getZ();
 				if (!Double.isNaN(lastTrailX)) {
 					double dist = Math.hypot(px - lastTrailX, pz - lastTrailZ);
 					if (dist > 0.02 && dist < 3.0) {
 						int steps = Math.max(3, (int) (dist * 10));
-						DustParticleEffect trailDust = new DustParticleEffect(0xFF000000 | (getAccentColor() & 0x00FFFFFF), 1.1f);
-						for (int s = 0; s <= steps; s++) {
-							double t = s / (double) steps;
-							double ix = MathHelper.lerp(t, lastTrailX, px);
-							double iy = MathHelper.lerp(t, lastTrailY, py);
-							double iz = MathHelper.lerp(t, lastTrailZ, pz);
-							client.world.addParticleClient(trailDust, true, true, ix, iy, iz, 0, 0.005, 0);
-							client.world.addParticleClient(trailDust, true, true, ix, iy + 0.25, iz, 0, 0.005, 0);
+			// Отслеживание срабатывания тотема (Totem Effect)
+			if (totemEffectEnabled) {
+				if (client.player.getHealth() <= 2.0f && client.player.getAbsorptionAmount() >= 4.0f && totemTicks == 0) {
+					totemTarget = client.player;
+					totemTicks = 24;
+				} else if (currentTarget != null && currentTarget.isAlive() && currentTarget.getAbsorptionAmount() >= 4.0f && currentTarget.getHealth() <= 4.0f && totemTicks == 0) {
+					totemTarget = currentTarget;
+					totemTicks = 24;
+				}
+			}
+
+			// 5 стилей Totem Effect (Феникс, Душа, Оковы, Джокер, Сбой)
+			if (totemTarget != null && totemTicks > 0) {
+				totemTicks--;
+				if (totemTarget.isAlive()) {
+					double tx = totemTarget.getX();
+					double ty = totemTarget.getY();
+					double tz = totemTarget.getZ();
+					double p = (24 - totemTicks) / 24.0;
+					float yawRad = (float) Math.toRadians(totemTarget.getYaw());
+
+					switch (totemEffectMode) {
+						case 1 -> { // Душа
+							for (int i = 0; i < 10; i++) {
+								double ang = p * Math.PI * 6.0 + (i * 0.6);
+								double rad = 0.55 * (1.0 - p * 0.5);
+								client.world.addParticleClient(new DustParticleEffect(0xFF38BDF8, 1.15f), true, true,
+										tx + Math.cos(ang) * rad, ty + 0.3 + p * 2.2, tz + Math.sin(ang) * rad, 0, 0.08, 0);
+							}
+						}
+						case 2 -> { // Оковы
+							double rad = 0.4 + p * 1.8;
+							for (int i = 0; i < 24; i++) {
+								double ang = (Math.PI * 2.0 * i) / 24.0;
+								client.world.addParticleClient(new DustParticleEffect(0xFFF43F5E, 1.1f), true, true,
+										tx + Math.cos(ang) * rad, ty + 0.15, tz + Math.sin(ang) * rad, 0, 0.02, 0);
+							}
+						}
+						case 3 -> { // Джокер
+							for (int i = 0; i < 12; i++) {
+								double ang = p * Math.PI * 5.0 + (Math.PI * 2.0 * i) / 12.0;
+								int col = (i % 2 == 0) ? 0xFFA855F7 : 0xFF22C55E;
+								client.world.addParticleClient(new DustParticleEffect(col, 1.15f), true, true,
+										tx + Math.cos(ang) * 0.85, ty + 0.2 + p * 1.9, tz + Math.sin(ang) * 0.85, 0, 0.04, 0);
+							}
+						}
+						case 4 -> { // Сбой
+							for (int i = 0; i < 14; i++) {
+								double ox = (client.world.random.nextDouble() - 0.5) * 1.5;
+								double oy = client.world.random.nextDouble() * 2.0;
+								double oz = (client.world.random.nextDouble() - 0.5) * 1.5;
+								int col = (i % 2 == 0) ? 0xFF00F5D4 : 0xFFFF006E;
+								client.world.addParticleClient(new DustParticleEffect(col, 1.25f), true, true, tx + ox, ty + oy, tz + oz, 0, 0, 0);
+							}
+						}
+						default -> { // Феникс
+							double backX = -Math.sin(yawRad) * -0.35;
+							double backZ = Math.cos(yawRad) * -0.35;
+							double rightX = Math.cos(yawRad);
+							double rightZ = Math.sin(yawRad);
+							for (int side : List.of(-1, 1)) {
+								for (int w = 1; w <= 8; w++) {
+									double span = w * 0.22;
+									double lift = Math.sin(w * 0.35 + p * 3.0) * 0.45 + p * 0.8;
+									double wx = tx + backX + rightX * side * span;
+									double wy = ty + 0.9 + lift;
+									double wz = tz + backZ + rightZ * side * span;
+									int fireCol = (w % 2 == 0) ? 0xFFFF6B00 : 0xFFFFD000;
+									client.world.addParticleClient(new DustParticleEffect(fireCol, 1.2f), true, true, wx, wy, wz, 0, 0.05, 0);
+								}
+							}
 						}
 					}
-				}
-				lastTrailX = px;
-				lastTrailY = py;
-				lastTrailZ = pz;
-			} else {
-				lastTrailX = Double.NaN;
-			}
-
-			// Плотная Китайская шляпа (5 колец + 0xFF000000, видна от 3-го лица F5)
-			if (chinaHatEnabled && !client.options.getPerspective().isFirstPerson()) {
-				double baseX = client.player.getX();
-				double baseY = client.player.getY() + client.player.getHeight() + 0.06;
-				double baseZ = client.player.getZ();
-				int baseRgb = getAccentColor() & 0x00FFFFFF;
-
-				for (int ring = 0; ring < 5; ring++) {
-					double radius = 0.62 - ring * 0.13;
-					double ry = baseY + ring * 0.085;
-					int points = 28 - ring * 4;
-					for (int i = 0; i < points; i++) {
-						double angle = (Math.PI * 2.0 * i) / points + (client.player.age * 0.05);
-						double px = baseX + Math.cos(angle) * radius;
-						double pz = baseZ + Math.sin(angle) * radius;
-						int rgb = baseRgb;
-						if (chinaHatMode == 1) {
-							float hue = (float) (((System.currentTimeMillis() % 2500L) / 2500.0) + (i / (double) Math.max(1, points))) % 1.0f;
-							rgb = Color.HSBtoRGB(hue, 0.90f, 1.0f) & 0x00FFFFFF;
-						}
-						client.world.addParticleClient(new DustParticleEffect(0xFF000000 | rgb, 0.95f), true, true, px, ry, pz, 0, 0, 0);
-					}
+				} else {
+					totemTarget = null;
 				}
 			}
 
-			if (blockGridEnabled && client.player.age % 2 == 0) {
-				int px = MathHelper.floor(client.player.getX());
-				int pz = MathHelper.floor(client.player.getZ());
-				double py = client.player.getY() + 0.03;
-				DustParticleEffect gridDust = new DustParticleEffect(0xFF000000 | (getAccentColor() & 0x00FFFFFF), 0.70f);
-
-				for (int dx = -3; dx <= 3; dx++) {
-					for (int dz = -3; dz <= 3; dz++) {
-						if (Math.abs(dx) + Math.abs(dz) > 4) continue;
-						double bx = px + dx;
-						double bz = pz + dz;
-						client.world.addParticleClient(gridDust, true, true, bx, py, bz, 0, 0, 0);
-						client.world.addParticleClient(gridDust, true, true, bx + 0.5, py, bz, 0, 0, 0);
-						client.world.addParticleClient(gridDust, true, true, bx, py, bz + 0.5, 0, 0, 0);
-					}
+			// Круг приземления на земле для Fall Damage
+			if (fallDamageEnabled && client.player.fallDistance > 3.0f && !client.player.isOnGround()) {
+				BlockPos groundPos = client.player.getBlockPos();
+				while (groundPos.getY() > client.world.getBottomY() && client.world.getBlockState(groundPos).isAir()) {
+					groundPos = groundPos.down();
 				}
-			}
-
-			if (chestFxTicks > 0) {
-				chestFxTicks--;
-				double progress = (24 - chestFxTicks) / 24.0;
-				DustParticleEffect emeraldGlow = new DustParticleEffect(0xFF2EFF7A, 1.1f);
-				DustParticleEffect goldGlow = new DustParticleEffect(0xFFFFD147, 1.0f);
-
-				double spiralY = chestFxY + progress * 1.1;
-				for (int i = 0; i < 4; i++) {
-					double ang = progress * Math.PI * 4.0 + (Math.PI * 0.5 * i);
-					double rad = 0.65 * (1.0 - progress * 0.4);
-					client.world.addParticleClient(i % 2 == 0 ? emeraldGlow : goldGlow, true, true,
-							chestFxX + Math.cos(ang) * rad, spiralY, chestFxZ + Math.sin(ang) * rad, 0, 0.03, 0);
-				}
-			}
-
-			boolean onGround = client.player.isOnGround();
-			if (jumpCirclesEnabled && wasOnGround && !onGround && client.player.getVelocity().y > 0.05) {
-				jumpCircles.add(new JumpCircle(client.player.getX(), client.player.getY() + 0.04, client.player.getZ()));
-			}
-			wasOnGround = onGround;
-
-			if (!jumpCircles.isEmpty()) {
-				DustParticleEffect circleDust = new DustParticleEffect(0xFF000000 | (getAccentColor() & 0x00FFFFFF), 0.95f);
-				Iterator<JumpCircle> it = jumpCircles.iterator();
-				while (it.hasNext()) {
-					JumpCircle jc = it.next();
-					jc.age++;
-					double radius = 0.35 + jc.age * 0.11;
-					for (int i = 0; i < 24; i++) {
-						double a = (Math.PI * 2.0 * i) / 24.0;
-						client.world.addParticleClient(circleDust, true, true, jc.x + Math.cos(a) * radius, jc.y, jc.z + Math.sin(a) * radius, 0, 0, 0);
-					}
-					if (jc.age >= 12) it.remove();
+				double gy = groundPos.getY() + 1.03;
+				float dmg = Math.max(0.0f, client.player.fallDistance - 3.0f);
+				int ringCol = (dmg >= client.player.getHealth()) ? 0xFFFF2E4C : (dmg > 6.0f ? 0xFFFACC15 : 0xFF22C55E);
+				DustParticleEffect ringDust = new DustParticleEffect(ringCol, 0.95f);
+				for (int i = 0; i < 20; i++) {
+					double ang = (Math.PI * 2.0 * i) / 20.0;
+					client.world.addParticleClient(ringDust, true, true,
+							client.player.getX() + Math.cos(ang) * 0.65, gy, client.player.getZ() + Math.sin(ang) * 0.65, 0, 0, 0);
 				}
 			}
 
@@ -428,11 +463,20 @@ public class RostVisualsClient implements ClientModInitializer {
 				long now = System.currentTimeMillis();
 				currentTarget = living;
 				lastTargetTime = now;
-				lastHitMarkerTime = now;
 
 				if (hitAuraEnabled) {
 					auraTarget = living;
 					auraTicks = 8;
+				}
+
+				if (hitColorEnabled) {
+					DustParticleEffect hitTint = new DustParticleEffect(0xFF000000 | (getAccentColor() & 0x00FFFFFF), 1.4f);
+					for (int i = 0; i < 12; i++) {
+						double ox = (world.random.nextDouble() - 0.5) * 0.8;
+						double oy = world.random.nextDouble() * living.getHeight();
+						double oz = (world.random.nextDouble() - 0.5) * 0.8;
+						world.addParticleClient(hitTint, true, true, living.getX() + ox, living.getY() + oy, living.getZ() + oz, 0, 0.02, 0);
+					}
 				}
 
 				boolean isCrit = player.fallDistance > 0.0F
@@ -448,34 +492,6 @@ public class RostVisualsClient implements ClientModInitializer {
 						case 3 -> SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP;
 						default -> SoundEvents.BLOCK_NOTE_BLOCK_BELL.value();
 					};
-					float pitch = (critSoundMode == 1) ? 1.55f : 1.25f;
-					player.playSound(sound, 1.0f, pitch);
-				}
-
-				if (hitParticlesEnabled) {
-					SimpleParticleType type = switch (particleStyle) {
-						case 1 -> ParticleTypes.ENCHANT;
-						case 2 -> ParticleTypes.HEART;
-						default -> ParticleTypes.END_ROD;
-					};
-					int count = fpsBoostEnabled ? 8 : 14;
-					for (int i = 0; i < count; i++) {
-						double vx = (world.random.nextDouble() - 0.5) * 0.35;
-						double vy = world.random.nextDouble() * 0.25 + 0.05;
-						double vz = (world.random.nextDouble() - 0.5) * 0.35;
-						world.addParticleClient(type, true, true, living.getX(), living.getY() + living.getHeight() * 0.6, living.getZ(), vx, vy, vz);
-					}
-				}
-			}
-			return ActionResult.PASS;
-		});
-
-		HudElementRegistry.attachElementAfter(
-				VanillaHudElements.HOTBAR,
-				Identifier.of("rostvisuals", "target_hud"),
-				this::renderHud
-		);
-	}
 	private static boolean isKeyJustPressed(long window, int keyCode) {
 		boolean down = GLFW.glfwGetKey(window, keyCode) == GLFW.GLFW_PRESS;
 		if (down) {
@@ -533,27 +549,34 @@ public class RostVisualsClient implements ClientModInitializer {
 
 	private static void toggleModuleByName(String name) {
 		switch (name) {
-			case "Kill Effect" -> killEffectEnabled = !killEffectEnabled;
-			case "Hit Aura" -> hitAuraEnabled = !hitAuraEnabled;
-			case "Hit Particles" -> hitParticlesEnabled = !hitParticlesEnabled;
-			case "Crit Sound" -> critSoundEnabled = !critSoundEnabled;
-			case "Hit Marker" -> hitMarkerEnabled = !hitMarkerEnabled;
+			case "Custom Hand" -> handsEnabled = !handsEnabled;
 			case "China Hat" -> chinaHatEnabled = !chinaHatEnabled;
+			case "Hit Aura" -> hitAuraEnabled = !hitAuraEnabled;
+			case "Kill Effect" -> killEffectEnabled = !killEffectEnabled;
+			case "Totem Effect" -> totemEffectEnabled = !totemEffectEnabled;
+			case "Fall Damage" -> fallDamageEnabled = !fallDamageEnabled;
+			case "Hit Color" -> hitColorEnabled = !hitColorEnabled;
+			case "Particles" -> hitParticlesEnabled = !hitParticlesEnabled;
 			case "Jump Circles" -> jumpCirclesEnabled = !jumpCirclesEnabled;
+			case "Player Trails" -> trailsEnabled = !trailsEnabled;
 			case "Block Grid" -> blockGridEnabled = !blockGridEnabled;
 			case "Chest Aura" -> chestFxEnabled = !chestFxEnabled;
-			case "Player Trails" -> trailsEnabled = !trailsEnabled;
+			case "Crosshair" -> customCrosshairEnabled = !customCrosshairEnabled;
+			case "Render Tweaks" -> noHurtCamEnabled = !noHurtCamEnabled;
+			case "Watermark" -> watermarkEnabled = !watermarkEnabled;
+			case "Target HUD" -> targetHudEnabled = !targetHudEnabled;
+			case "Potions" -> potionHudEnabled = !potionHudEnabled;
+			case "Keybinds List" -> keybindsHudEnabled = !keybindsHudEnabled;
+			case "Death Waypoint" -> deathWaypointEnabled = !deathWaypointEnabled;
+			case "Top HP" -> topHpEnabled = !topHpEnabled;
+			case "Keystrokes" -> keystrokesEnabled = !keystrokesEnabled;
+			case "Crit Sound" -> critSoundEnabled = !critSoundEnabled;
 			case "Full Bright" -> fullBrightEnabled = !fullBrightEnabled;
-			case "No Hurt Cam" -> noHurtCamEnabled = !noHurtCamEnabled;
-			case "FPS Boost" -> fpsBoostEnabled = !fpsBoostEnabled;
 			case "Custom Sky" -> customSkyEnabled = !customSkyEnabled;
 			case "No Weather" -> noWeatherEnabled = !noWeatherEnabled;
 			case "Auto Sprint" -> autoSprintEnabled = !autoSprintEnabled;
-			case "Rostvisual" -> watermarkEnabled = !watermarkEnabled;
-			case "Potion HUD" -> potionHudEnabled = !potionHudEnabled;
-			case "Target HUD" -> targetHudEnabled = !targetHudEnabled;
-			case "Top HP" -> topHpEnabled = !topHpEnabled;
-			case "Keystrokes" -> keystrokesEnabled = !keystrokesEnabled;
+			case "Auto Fish" -> autoFishEnabled = !autoFishEnabled;
+			case "FPS Boost" -> fpsBoostEnabled = !fpsBoostEnabled;
 		}
 	}
 
@@ -571,9 +594,7 @@ public class RostVisualsClient implements ClientModInitializer {
 			effTicks = 0;
 			activeEffectType = killEffectMode;
 			effectActive = true;
-			if (client.player != null) {
-				client.player.playSound(SoundEvents.ITEM_TRIDENT_THUNDER.value(), 1.0f, 1.15f);
-			}
+			if (client.player != null) client.player.playSound(SoundEvents.ITEM_TRIDENT_THUNDER.value(), 1.0f, 1.15f);
 		} else if (killEffectMode == 3) {
 			for (int i = 0; i < 35; i++) {
 				double vx = (world.random.nextDouble() - 0.5) * 0.7;
@@ -581,35 +602,59 @@ public class RostVisualsClient implements ClientModInitializer {
 				double vz = (world.random.nextDouble() - 0.5) * 0.7;
 				world.addParticleClient(ParticleTypes.END_ROD, true, true, x, y + 1.0, z, vx, vy, vz);
 			}
-			if (client.player != null) {
-				client.player.playSound(SoundEvents.ENTITY_FIREWORK_ROCKET_BLAST, 1.0f, 1.2f);
+			if (client.player != null) client.player.playSound(SoundEvents.ENTITY_FIREWORK_ROCKET_BLAST, 1.0f, 1.2f);
+		} else if (killEffectMode == 4) {
+			for (int i = 0; i < 40; i++) {
+				double ox = (world.random.nextDouble() - 0.5) * 1.1;
+				double oy = world.random.nextDouble() * 2.1;
+				double oz = (world.random.nextDouble() - 0.5) * 1.1;
+				world.addParticleClient(ParticleTypes.FLAME, true, true, x + ox, y + oy, z + oz, 0, 0.14, 0);
+				world.addParticleClient(ParticleTypes.LARGE_SMOKE, true, true, x + ox, y + oy, z + oz, 0, 0.08, 0);
 			}
+			if (client.player != null) client.player.playSound(SoundEvents.ENTITY_BLAZE_SHOOT, 1.0f, 0.9f);
+		} else if (killEffectMode == 5) {
+			for (int i = 0; i < 40; i++) {
+				double ox = (world.random.nextDouble() - 0.5) * 1.2;
+				double oy = world.random.nextDouble() * 2.0;
+				double oz = (world.random.nextDouble() - 0.5) * 1.2;
+				world.addParticleClient(new DustParticleEffect(0xFF7DD3FC, 1.3f), true, true, x + ox, y + oy, z + oz, 0, 0.03, 0);
+				world.addParticleClient(ParticleTypes.SNOWFLAKE, true, true, x + ox, y + oy, z + oz, 0, 0.05, 0);
+			}
+			if (client.player != null) client.player.playSound(SoundEvents.BLOCK_GLASS_BREAK, 1.0f, 1.3f);
+		} else if (killEffectMode == 6) {
+			for (int i = 0; i < 45; i++) {
+				double ang = (Math.PI * 2.0 * i) / 45.0;
+				double rad = 1.4;
+				int col = (i % 2 == 0) ? 0xFF7C3AED : 0xFF111118;
+				world.addParticleClient(new DustParticleEffect(col, 1.3f), true, true,
+						x + Math.cos(ang) * rad, y + 1.0, z + Math.sin(ang) * rad, -Math.cos(ang) * 0.12, 0, -Math.sin(ang) * 0.12);
+			}
+			if (client.player != null) client.player.playSound(SoundEvents.ENTITY_ENDERMAN_TELEPORT, 1.0f, 0.7f);
 		}
 	}
 
 	public static int getAccentColor() {
 		return switch (hudTheme) {
 			case 1 -> 0xFF00D4FF;
-			case 2 -> 0xFFFF2E63;
-			case 3 -> 0xFFFFC93C;
+			case 2 -> 0xFF22C55E;
+			case 3 -> 0xFFFACC15;
+			case 4 -> 0xFFF43F5E;
+			case 5 -> 0xFFE2E8F0;
 			default -> 0xFF8B5CF6;
 		};
 	}
 
 	public static int getAccentSoftColor() {
-		return switch (hudTheme) {
-			case 1 -> 0x3800D4FF;
-			case 2 -> 0x38FF2E63;
-			case 3 -> 0x38FFC93C;
-			default -> 0x388B5CF6;
-		};
+		return (getAccentColor() & 0x00FFFFFF) | 0x38000000;
 	}
 
 	public static int getSecondaryTextColor() {
 		return switch (hudTheme) {
 			case 1 -> 0xFF9BE8FF;
-			case 2 -> 0xFFFFA6BD;
-			case 3 -> 0xFFFFE9A6;
+			case 2 -> 0xFF86EFAC;
+			case 3 -> 0xFFFEF08A;
+			case 4 -> 0xFFFDA4AF;
+			case 5 -> 0xFFFFFFFF;
 			default -> 0xFFD8B4FE;
 		};
 	}
@@ -629,6 +674,29 @@ public class RostVisualsClient implements ClientModInitializer {
 		}
 	}
 
+	private static String getKeyShortName(int code) {
+		return switch (code) {
+			case GLFW.GLFW_KEY_SPACE -> "Space";
+			case GLFW.GLFW_KEY_LEFT_SHIFT -> "Shift";
+			case GLFW.GLFW_KEY_LEFT_CONTROL -> "Ctrl";
+			case GLFW.GLFW_KEY_LEFT_ALT -> "Alt";
+			case GLFW.GLFW_KEY_TAB -> "Tab";
+			default -> {
+				String n = GLFW.glfwGetKeyName(code, 0);
+				yield (n != null && !n.isEmpty()) ? n.toUpperCase(Locale.ROOT) : ("K" + code);
+			}
+		};
+	}
+
+	private static String getActionShortLabel(String raw) {
+		if (raw == null) return "";
+		if (raw.startsWith("CMD:")) return raw.substring(4);
+		if (raw.startsWith("MOD:")) return raw.substring(4);
+		if (raw.equals("SWAP:1")) return "Копьё+Рука";
+		if (raw.equals("SWAP:0")) return "Булава+Меч";
+		return raw;
+	}
+
 	private void renderHud(DrawContext context, RenderTickCounter tickCounter) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (client.player == null || client.options.hudHidden) return;
@@ -636,273 +704,51 @@ public class RostVisualsClient implements ClientModInitializer {
 		int sw = client.getWindow().getScaledWidth();
 		int sh = client.getWindow().getScaledHeight();
 		int accent = getAccentColor();
-		long now = System.currentTimeMillis();
+		int bgAlpha = glassBlur ? 0xD9111116 : 0xF5111116;
 
+		// 1. Капсула Watermark как на скриншоте справа сверху: [ ✦ Ник | 12 ms | 120 FPS ]
 		if (watermarkEnabled) {
-			String brand = "Rostvisual";
+			String nick = client.getSession().getUsername();
+			if (nick.length() > 11) nick = nick.substring(0, 11);
+			int ping = 0;
+			if (client.getNetworkHandler() != null) {
+				PlayerListEntry entry = client.getNetworkHandler().getPlayerListEntry(client.player.getUuid());
+				if (entry != null) ping = entry.getLatency();
+			}
+			String pingStr = ping + " ms";
+			String fpsStr = client.getCurrentFps() + " FPS";
+			String fullStr = "Rostvisual  |  " + nick + "  |  " + pingStr + "  |  " + fpsStr;
+
 			int bh = 18;
-			int bw = client.textRenderer.getWidth(brand) + 24;
-			int radius = bh / 2;
-
-			drawRoundedRect(context, wmX - 1, wmY - 1, bw + 2, bh + 2, radius + 1, accent);
-			drawRoundedRect(context, wmX, wmY, bw, bh, radius, 0xE6121117);
-			drawRoundedRect(context, wmX + 6, wmY + 6, 6, 6, 3, accent);
-			context.drawText(client.textRenderer, brand, wmX + 16, wmY + 5, 0xFFFFFFFF, false);
-		}
-
-		if (hitMarkerEnabled && now - lastHitMarkerTime < 180L) {
-			int cx = sw / 2;
-			int cy = sh / 2;
-			for (int i = 3; i <= 7; i++) {
-				context.fill(cx - i, cy - i, cx - i + 1, cy - i + 1, accent);
-				context.fill(cx + i, cy - i, cx + i + 1, cy - i + 1, accent);
-				context.fill(cx - i, cy + i, cx - i + 1, cy + i + 1, accent);
-				context.fill(cx + i, cy + i, cx + i + 1, cy + i + 1, accent);
-			}
-		}
-
-		if (potionHudEnabled) {
-			Collection<StatusEffectInstance> effects = client.player.getStatusEffects();
-			if (!effects.isEmpty()) {
-				int px = potX;
-				int py = (potY >= 0) ? potY : (sh / 2 - (effects.size() * 13) / 2);
-				int pw = 114;
-				int ph = 16 + effects.size() * 12;
-
-				drawRoundedRect(context, px, py, pw, ph, 6, 0xCC121117);
-				context.drawText(client.textRenderer, "Зелья", px + 6, py + 4, getSecondaryTextColor(), false);
-
-				int rowY = py + 15;
-				for (StatusEffectInstance eff : effects) {
-					String name = eff.getEffectType().value().getName().getString();
-					int amp = eff.getAmplifier();
-					if (amp == 1) name += " II";
-					else if (amp == 2) name += " III";
-					else if (amp >= 3) name += " " + (amp + 1);
-
-					int totalSec = eff.getDuration() / 20;
-					String timeStr = eff.isInfinite() ? "∞" : String.format("%d:%02d", totalSec / 60, totalSec % 60);
-
-					int tw = client.textRenderer.getWidth(timeStr);
-					int maxNameW = pw - tw - 14;
-					while (name.length() > 3 && client.textRenderer.getWidth(name) > maxNameW) {
-						name = name.substring(0, name.length() - 1);
-					}
-
-					int timeColor = (!eff.isInfinite() && totalSec <= 10) ? 0xFFFF4D6D : 0xFFEAEAF2;
-					context.drawText(client.textRenderer, name, px + 6, rowY, 0xFFD0CFD8, false);
-					context.drawText(client.textRenderer, timeStr, px + pw - 6 - tw, rowY, timeColor, false);
-					rowY += 12;
-				}
-			}
-		}
-
-		if (topHpEnabled) {
-			float myHp = Math.max(0.0f, client.player.getHealth());
-			float myAbs = Math.max(0.0f, client.player.getAbsorptionAmount());
-			String hpStr = myAbs > 0.0f
-					? String.format("❤ %.1f HP (+%.1f)", myHp, myAbs)
-					: String.format("❤ %.1f HP", myHp);
-
-			int bw = client.textRenderer.getWidth(hpStr) + 16;
-			int bx = sw / 2 - bw / 2;
-			int by = 24;
-
-			drawRoundedRect(context, bx, by, bw, 15, 7, 0xCC121117);
-			int textColor = myHp <= 6.0f ? 0xFFFF4D6D : getSecondaryTextColor();
-			context.drawCenteredTextWithShadow(client.textRenderer, hpStr, sw / 2, by + 3, textColor);
-		}
-
-		if (keystrokesEnabled) {
-			int kx = 12;
-			int ky = wmY + 24;
-			drawKeyBox(context, client, "W", kx + 22, ky, client.options.forwardKey.isPressed(), accent);
-			drawKeyBox(context, client, "A", kx, ky + 22, client.options.leftKey.isPressed(), accent);
-			drawKeyBox(context, client, "S", kx + 22, ky + 22, client.options.backKey.isPressed(), accent);
-			drawKeyBox(context, client, "D", kx + 44, ky + 22, client.options.rightKey.isPressed(), accent);
-		}
-
-		if (!targetHudEnabled || currentTarget == null) return;
-		LivingEntity target = currentTarget;
-
-		int x = (thudX >= 0) ? thudX : (sw / 2 + 16);
-		int y = (thudY >= 0) ? thudY : (sh / 2 + 34);
-		int width = 132;
-		int height = 34;
-
-		drawRoundedRect(context, x - 1, y - 1, width + 2, height + 2, 8, accent);
-		drawRoundedRect(context, x, y, width, height, 7, 0xD9121117);
-
-		int headSize = 24;
-		int hx = x + 5;
-		int hy = y + 5;
-		if (target instanceof AbstractClientPlayerEntity playerTarget) {
-			PlayerSkinDrawer.draw(context, playerTarget.getSkin(), hx, hy, headSize);
-		} else {
-			drawRoundedRect(context, hx, hy, headSize, headSize, 4, getAccentSoftColor());
-			String letter = target.getName().getString().isEmpty() ? "?" : target.getName().getString().substring(0, 1).toUpperCase(Locale.ROOT);
-			context.drawCenteredTextWithShadow(client.textRenderer, letter, hx + headSize / 2, hy + 8, 0xFFFFFFFF);
-		}
-
-		String name = target.getName().getString();
-		if (name.length() > 12) name = name.substring(0, 12);
-		context.drawText(client.textRenderer, name, hx + headSize + 6, y + 6, 0xFFFFFFFF, false);
-
-		float hp = Math.max(0.0f, target.getHealth());
-		float maxHp = Math.max(1.0f, target.getMaxHealth());
-		animatedHealth = MathHelper.lerp(0.15f, animatedHealth, Math.min(hp, maxHp));
-
-		String hpText = String.format("%.1f", hp);
-		int hpw = client.textRenderer.getWidth(hpText);
-		context.drawText(client.textRenderer, hpText, x + width - 6 - hpw, y + 6, getSecondaryTextColor(), false);
-
-		int barX = hx + headSize + 6;
-		int barY = y + 21;
-		int barW = width - headSize - 17;
-		int filledW = (int) (barW * MathHelper.clamp(animatedHealth / maxHp, 0.0f, 1.0f));
-
-		drawRoundedRect(context, barX, barY, barW, 5, 2, 0xFF221F30);
-		int barColor = (hp / maxHp) > 0.30f ? accent : 0xFFFF4D6D;
-		drawRoundedRect(context, barX, barY, filledW, 5, 2, barColor);
-	}
-
-	private void drawKeyBox(DrawContext context, MinecraftClient client, String label, int x, int y, boolean pressed, int accent) {
-		drawRoundedRect(context, x, y, 20, 20, 5, pressed ? accent : 0xB8121117);
-		int tw = client.textRenderer.getWidth(label);
-		context.drawText(client.textRenderer, label, x + (20 - tw) / 2, y + 6, pressed ? 0xFFFFFFFF : 0xFFB0AFBE, false);
-	}
-
-	public static void saveConfig() {
-		try {
-			Path path = FabricLoader.getInstance().getConfigDir().resolve("rostvisuals.properties");
-			Properties props = new Properties();
-			props.setProperty("watermarkEnabled", String.valueOf(watermarkEnabled));
-			props.setProperty("wmX", String.valueOf(wmX));
-			props.setProperty("wmY", String.valueOf(wmY));
-			props.setProperty("thudX", String.valueOf(thudX));
-			props.setProperty("thudY", String.valueOf(thudY));
-			props.setProperty("potX", String.valueOf(potX));
-			props.setProperty("potY", String.valueOf(potY));
-			props.setProperty("killEffectEnabled", String.valueOf(killEffectEnabled));
-			props.setProperty("killEffectMode", String.valueOf(killEffectMode));
-			props.setProperty("hitAuraEnabled", String.valueOf(hitAuraEnabled));
-			props.setProperty("hitAuraMode", String.valueOf(hitAuraMode));
-			props.setProperty("hitParticlesEnabled", String.valueOf(hitParticlesEnabled));
-			props.setProperty("particleStyle", String.valueOf(particleStyle));
-			props.setProperty("critSoundEnabled", String.valueOf(critSoundEnabled));
-			props.setProperty("critSoundMode", String.valueOf(critSoundMode));
-			props.setProperty("hitMarkerEnabled", String.valueOf(hitMarkerEnabled));
-			props.setProperty("chinaHatEnabled", String.valueOf(chinaHatEnabled));
-			props.setProperty("chinaHatMode", String.valueOf(chinaHatMode));
-			props.setProperty("jumpCirclesEnabled", String.valueOf(jumpCirclesEnabled));
-			props.setProperty("blockGridEnabled", String.valueOf(blockGridEnabled));
-			props.setProperty("chestFxEnabled", String.valueOf(chestFxEnabled));
-			props.setProperty("trailsEnabled", String.valueOf(trailsEnabled));
-			props.setProperty("fullBrightEnabled", String.valueOf(fullBrightEnabled));
-			props.setProperty("customSkyEnabled", String.valueOf(customSkyEnabled));
-			props.setProperty("skyMode", String.valueOf(skyMode));
-			props.setProperty("noWeatherEnabled", String.valueOf(noWeatherEnabled));
-			props.setProperty("targetHudEnabled", String.valueOf(targetHudEnabled));
-			props.setProperty("potionHudEnabled", String.valueOf(potionHudEnabled));
-			props.setProperty("topHpEnabled", String.valueOf(topHpEnabled));
-			props.setProperty("keystrokesEnabled", String.valueOf(keystrokesEnabled));
-			props.setProperty("noHurtCamEnabled", String.valueOf(noHurtCamEnabled));
-			props.setProperty("fpsBoostEnabled", String.valueOf(fpsBoostEnabled));
-			props.setProperty("autoSprintEnabled", String.valueOf(autoSprintEnabled));
-			props.setProperty("hudTheme", String.valueOf(hudTheme));
-
-			StringBuilder sb = new StringBuilder();
-			for (Map.Entry<Integer, String> e : keyBindingsMap.entrySet()) {
-				if (e.getKey() > 0 && e.getValue() != null && !e.getValue().isEmpty()) {
-					if (!sb.isEmpty()) sb.append(";;");
-					sb.append(e.getKey()).append("=>").append(e.getValue());
-				}
-			}
-			props.setProperty("keyBindingsMap", sb.toString());
-
-			try (OutputStream out = Files.newOutputStream(path)) {
-				props.store(out, "Rost Visuals Config");
-			}
-		} catch (Exception ignored) {
-		}
-	}
-
-	public static void loadConfig() {
-		try {
-			Path path = FabricLoader.getInstance().getConfigDir().resolve("rostvisuals.properties");
-			if (!Files.exists(path)) return;
-			Properties props = new Properties();
-			try (InputStream in = Files.newInputStream(path)) {
-				props.load(in);
-			}
-			watermarkEnabled = Boolean.parseBoolean(props.getProperty("watermarkEnabled", "true"));
-			wmX = Integer.parseInt(props.getProperty("wmX", "10"));
-			wmY = Integer.parseInt(props.getProperty("wmY", "28"));
-			thudX = Integer.parseInt(props.getProperty("thudX", "-1"));
-			thudY = Integer.parseInt(props.getProperty("thudY", "-1"));
-			potX = Integer.parseInt(props.getProperty("potX", "10"));
-			potY = Integer.parseInt(props.getProperty("potY", "-1"));
-			killEffectEnabled = Boolean.parseBoolean(props.getProperty("killEffectEnabled", "false"));
-			killEffectMode = Integer.parseInt(props.getProperty("killEffectMode", "1"));
-			hitAuraEnabled = Boolean.parseBoolean(props.getProperty("hitAuraEnabled", "false"));
-			hitAuraMode = Integer.parseInt(props.getProperty("hitAuraMode", "0"));
-			hitParticlesEnabled = Boolean.parseBoolean(props.getProperty("hitParticlesEnabled", "false"));
-			particleStyle = Integer.parseInt(props.getProperty("particleStyle", "0"));
-			critSoundEnabled = Boolean.parseBoolean(props.getProperty("critSoundEnabled", "false"));
-			critSoundMode = Integer.parseInt(props.getProperty("critSoundMode", "1"));
-			hitMarkerEnabled = Boolean.parseBoolean(props.getProperty("hitMarkerEnabled", "false"));
-			chinaHatEnabled = Boolean.parseBoolean(props.getProperty("chinaHatEnabled", "false"));
-			chinaHatMode = Integer.parseInt(props.getProperty("chinaHatMode", "0"));
-			jumpCirclesEnabled = Boolean.parseBoolean(props.getProperty("jumpCirclesEnabled", "false"));
-			blockGridEnabled = Boolean.parseBoolean(props.getProperty("blockGridEnabled", "false"));
-			chestFxEnabled = Boolean.parseBoolean(props.getProperty("chestFxEnabled", "false"));
-			trailsEnabled = Boolean.parseBoolean(props.getProperty("trailsEnabled", "false"));
-			fullBrightEnabled = Boolean.parseBoolean(props.getProperty("fullBrightEnabled", "false"));
-			customSkyEnabled = Boolean.parseBoolean(props.getProperty("customSkyEnabled", "false"));
-			skyMode = Integer.parseInt(props.getProperty("skyMode", "1"));
-			noWeatherEnabled = Boolean.parseBoolean(props.getProperty("noWeatherEnabled", "false"));
-			targetHudEnabled = Boolean.parseBoolean(props.getProperty("targetHudEnabled", "false"));
-			potionHudEnabled = Boolean.parseBoolean(props.getProperty("potionHudEnabled", "false"));
-			topHpEnabled = Boolean.parseBoolean(props.getProperty("topHpEnabled", "false"));
-			keystrokesEnabled = Boolean.parseBoolean(props.getProperty("keystrokesEnabled", "false"));
-			noHurtCamEnabled = Boolean.parseBoolean(props.getProperty("noHurtCamEnabled", "false"));
-			fpsBoostEnabled = Boolean.parseBoolean(props.getProperty("fpsBoostEnabled", "false"));
-			autoSprintEnabled = Boolean.parseBoolean(props.getProperty("autoSprintEnabled", "false"));
-			hudTheme = Integer.parseInt(props.getProperty("hudTheme", "0"));
-
-			keyBindingsMap.clear();
-			String mapStr = props.getProperty("keyBindingsMap", "");
-			if (!mapStr.isEmpty()) {
-				for (String item : mapStr.split(";;")) {
-					String[] kv = item.split("=>", 2);
-					if (kv.length == 2) {
-						keyBindingsMap.put(Integer.parseInt(kv[0]), kv[1]);
-					}
-				}
-			}
-		} catch (Exception ignored) {
-		}
-	}
-	public static class ModernDockScreen extends Screen {
+			int bw = client.textRenderer.getWidth(fullStr) + 24;
+			int bx = (wmX >= 0) ? wmX : (sw - bw - 10);
+			int by = wmY;
+	public static class PulseStyleScreen extends Screen {
 		private record ModuleCard(String name, String desc, Supplier<String> mode, Supplier<Boolean> enabled, Runnable toggle, Runnable cycle) {}
-		private int topTab = 0; // 0 = Visuals, 1 = HUD, 2 = Utilities, 3 = Binds, 4 = Theme
+		private int topTab = 0; // 0 = Visuals, 1 = HUD, 2 = Utilities, 3 = Binds, 4 = Gear & Configs
 		private int page = 0;
 		private boolean searching = false;
 		private String searchQuery = "";
+		private ModuleCard settingsPopupCard = null;
 
 		private int selectedKeyCode = GLFW.GLFW_KEY_V;
-		private int actionType = 0; // 0 = Команда, 1 = Модуль, 2 = Свап
+		private int actionType = 0;
 		private String cmdInput = "/home";
 		private int moduleIndex = 0;
 		private int swapIndex = 0;
 		private boolean typingCommand = false;
 		private int draggingHud = 0;
 
+		private String configNameInput = "pvp";
+		private boolean typingConfigName = false;
+
 		private static final List<String> ALL_MODULES = List.of(
-				"China Hat", "Hit Aura", "Kill Effect", "Block Grid", "Chest Aura",
-				"Hit Particles", "Crit Sound", "Hit Marker", "Jump Circles",
-				"Player Trails", "Full Bright", "No Hurt Cam", "FPS Boost", "Custom Sky",
-				"No Weather", "Auto Sprint", "Target HUD", "Potion HUD", "Top HP", "Keystrokes"
+				"Custom Hand", "China Hat", "Hit Aura", "Kill Effect", "Totem Effect",
+				"Fall Damage", "Hit Color", "Particles", "Jump Circles", "Player Trails",
+				"Block Grid", "Chest Aura", "Crosshair", "Render Tweaks",
+				"Watermark", "Target HUD", "Potions", "Keybinds List", "Death Waypoint",
+				"Top HP", "Keystrokes", "Crit Sound", "Full Bright", "Custom Sky",
+				"No Weather", "Auto Sprint", "Auto Fish", "FPS Boost"
 		);
 
 		private static final List<List<String>> KB_LABELS = List.of(
@@ -923,7 +769,7 @@ public class RostVisualsClient implements ClientModInitializer {
 				List.of(GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_KEY_LEFT_ALT, GLFW.GLFW_KEY_SPACE)
 		);
 
-		public ModernDockScreen() {
+		public PulseStyleScreen() {
 			super(Text.literal("Rostvisual"));
 			syncEditorFromSelectedKey();
 		}
@@ -972,7 +818,16 @@ public class RostVisualsClient implements ClientModInitializer {
 		private List<ModuleCard> getTabCards(int tab) {
 			List<ModuleCard> list = new ArrayList<>();
 			switch (tab) {
-				case 0 -> { // Visuals
+				case 0 -> { // Visuals (14 модулей)
+					list.add(new ModuleCard("Custom Hand", "Вид и размер рук", () -> switch (handsMode) {
+						case 1 -> "Маленькие";
+						case 2 -> "Стиль 1.8";
+						default -> "Компакт PvP";
+					}, () -> handsEnabled, () -> handsEnabled = !handsEnabled, () -> handsMode = (handsMode + 1) % 3));
+
+					list.add(new ModuleCard("China Hat", "Шляпа над головой", () -> chinaHatMode == 1 ? "Радуга" : "Тема GUI",
+							() -> chinaHatEnabled, () -> chinaHatEnabled = !chinaHatEnabled, () -> chinaHatMode = (chinaHatMode + 1) % 2));
+
 					list.add(new ModuleCard("Hit Aura", "Вихрь при ударе", () -> switch (hitAuraMode) {
 						case 1 -> "Жёлтый";
 						case 2 -> "Радуга";
@@ -980,53 +835,76 @@ public class RostVisualsClient implements ClientModInitializer {
 						default -> "Тема GUI";
 					}, () -> hitAuraEnabled, () -> hitAuraEnabled = !hitAuraEnabled, () -> hitAuraMode = (hitAuraMode + 1) % 4));
 
-					list.add(new ModuleCard("China Hat", "Шляпа над головой", () -> chinaHatMode == 1 ? "Радуга" : "Тема GUI",
-							() -> chinaHatEnabled, () -> chinaHatEnabled = !chinaHatEnabled, () -> chinaHatMode = (chinaHatMode + 1) % 2));
-
-					list.add(new ModuleCard("Kill Effect", "Эффект при убийстве", () -> switch (killEffectMode) {
+					list.add(new ModuleCard("Kill Effect", "6 эффектов убийства", () -> switch (killEffectMode) {
 						case 2 -> "Копьё";
 						case 3 -> "Салют";
+						case 4 -> "Сгорание";
+						case 5 -> "Заморозка";
+						case 6 -> "Сингулярность";
 						default -> "Молот Тора";
-					}, () -> killEffectEnabled, () -> killEffectEnabled = !killEffectEnabled, () -> killEffectMode = (killEffectMode % 3) + 1));
+					}, () -> killEffectEnabled, () -> killEffectEnabled = !killEffectEnabled, () -> killEffectMode = (killEffectMode % 6) + 1));
 
-					list.add(new ModuleCard("Player Trails", "Светящийся след", () -> "Линия",
-							() -> trailsEnabled, () -> trailsEnabled = !trailsEnabled, null));
+					list.add(new ModuleCard("Totem Effect", "5 стилей тотема", () -> switch (totemEffectMode) {
+						case 1 -> "Душа";
+						case 2 -> "Оковы";
+						case 3 -> "Джокер";
+						case 4 -> "Сбой";
+						default -> "Феникс";
+					}, () -> totemEffectEnabled, () -> totemEffectEnabled = !totemEffectEnabled, () -> totemEffectMode = (totemEffectMode + 1) % 5));
+
+					list.add(new ModuleCard("Fall Damage", "Урон и круг падения", () -> "Индикатор",
+							() -> fallDamageEnabled, () -> fallDamageEnabled = !fallDamageEnabled, null));
+
+					list.add(new ModuleCard("Hit Color", "Вспышка при ударе", () -> "Неон",
+							() -> hitColorEnabled, () -> hitColorEnabled = !hitColorEnabled, null));
+
+					list.add(new ModuleCard("Particles", "Искры при атаке", () -> switch (particleStyle) {
+						case 1 -> "Магия";
+						case 2 -> "Сердца";
+						default -> "Звёзды";
+					}, () -> hitParticlesEnabled, () -> hitParticlesEnabled = !hitParticlesEnabled, () -> particleStyle = (particleStyle + 1) % 3));
 
 					list.add(new ModuleCard("Jump Circles", "Круги при прыжке", () -> "Неон",
 							() -> jumpCirclesEnabled, () -> jumpCirclesEnabled = !jumpCirclesEnabled, null));
 
-					list.add(new ModuleCard("Block Grid", "Сетка блоков вокруг", () -> "Сетка",
+					list.add(new ModuleCard("Player Trails", "Светящийся след", () -> "Линия",
+							() -> trailsEnabled, () -> trailsEnabled = !trailsEnabled, null));
+
+					list.add(new ModuleCard("Block Grid", "Сетка блоков", () -> "Сетка",
 							() -> blockGridEnabled, () -> blockGridEnabled = !blockGridEnabled, null));
 
 					list.add(new ModuleCard("Chest Aura", "Кольца сундуков", () -> "Изумруд",
 							() -> chestFxEnabled, () -> chestFxEnabled = !chestFxEnabled, null));
 
-					list.add(new ModuleCard("Hit Particles", "Искры при атаке", () -> switch (particleStyle) {
-						case 1 -> "Магия";
-						case 2 -> "Сердца";
-						default -> "Звёзды";
-					}, () -> hitParticlesEnabled, () -> hitParticlesEnabled = !hitParticlesEnabled, () -> particleStyle = (particleStyle + 1) % 3));
+					list.add(new ModuleCard("Crosshair", "Неоновый прицел", () -> "Прицел",
+							() -> customCrosshairEnabled, () -> customCrosshairEnabled = !customCrosshairEnabled, null));
+
+					list.add(new ModuleCard("Render Tweaks", "Без тряски экрана", () -> "NoHurt",
+							() -> noHurtCamEnabled, () -> noHurtCamEnabled = !noHurtCamEnabled, null));
 				}
-				case 1 -> { // HUD
-					list.add(new ModuleCard("Rostvisual", "Полукруглый знак", () -> "Капсула",
+				case 1 -> { // HUD (7 модулей, без хитмаркера)
+					list.add(new ModuleCard("Watermark", "Капсула Ник/Пинг/FPS", () -> "Капсула",
 							() -> watermarkEnabled, () -> watermarkEnabled = !watermarkEnabled, null));
 
-					list.add(new ModuleCard("Target HUD", "Скин и HP цели", () -> "Aura",
+					list.add(new ModuleCard("Target HUD", "Скин, HP и броня", () -> "Target",
 							() -> targetHudEnabled, () -> targetHudEnabled = !targetHudEnabled, null));
 
-					list.add(new ModuleCard("Potion HUD", "Таймер зелий слева", () -> "Зелья",
+					list.add(new ModuleCard("Potions", "Таймер зелий", () -> "Зелья",
 							() -> potionHudEnabled, () -> potionHudEnabled = !potionHudEnabled, null));
 
-					list.add(new ModuleCard("Top HP", "Здоровье сверху", () -> "Центр",
+					list.add(new ModuleCard("Keybinds List", "Список активных биндов", () -> "Слева",
+							() -> keybindsHudEnabled, () -> keybindsHudEnabled = !keybindsHudEnabled, null));
+
+					list.add(new ModuleCard("Death Waypoint", "Метка смерти 13м", () -> "Центр",
+							() -> deathWaypointEnabled, () -> deathWaypointEnabled = !deathWaypointEnabled, null));
+
+					list.add(new ModuleCard("Top HP", "Здоровье сверху", () -> "HP",
 							() -> topHpEnabled, () -> topHpEnabled = !topHpEnabled, null));
 
-					list.add(new ModuleCard("Keystrokes", "Клавиши WASD", () -> "Мини",
+					list.add(new ModuleCard("Keystrokes", "Клавиши WASD", () -> "WASD",
 							() -> keystrokesEnabled, () -> keystrokesEnabled = !keystrokesEnabled, null));
-
-					list.add(new ModuleCard("Hit Marker", "Крестик на прицеле", () -> "Крест",
-							() -> hitMarkerEnabled, () -> hitMarkerEnabled = !hitMarkerEnabled, null));
 				}
-				case 2 -> { // Utilities
+				default -> { // Utilities (7 модулей)
 					list.add(new ModuleCard("Crit Sound", "Звук при крите", () -> switch (critSoundMode) {
 						case 2 -> "Аметист";
 						case 3 -> "Опыт";
@@ -1048,17 +926,11 @@ public class RostVisualsClient implements ClientModInitializer {
 					list.add(new ModuleCard("Auto Sprint", "Автоматический бег", () -> "Вперёд",
 							() -> autoSprintEnabled, () -> autoSprintEnabled = !autoSprintEnabled, null));
 
-					list.add(new ModuleCard("No Hurt Cam", "Без тряски экрана", () -> "PvP",
-							() -> noHurtCamEnabled, () -> noHurtCamEnabled = !noHurtCamEnabled, null));
+					list.add(new ModuleCard("Auto Fish", "Авто-рыбалка", () -> "Удочка",
+							() -> autoFishEnabled, () -> autoFishEnabled = !autoFishEnabled, null));
 
 					list.add(new ModuleCard("FPS Boost", "Отключает облака", () -> "+FPS",
 							() -> fpsBoostEnabled, () -> fpsBoostEnabled = !fpsBoostEnabled, null));
-				}
-				default -> { // Theme (шестерёнка)
-					list.add(new ModuleCard("Violet Neon", "Фирменный стиль", () -> "Violet", () -> hudTheme == 0, () -> hudTheme = 0, null));
-					list.add(new ModuleCard("Cyber Cyan", "Голубой неон", () -> "Cyan", () -> hudTheme == 1, () -> hudTheme = 1, null));
-					list.add(new ModuleCard("Crimson Sunset", "Малиновый стиль", () -> "Crimson", () -> hudTheme == 2, () -> hudTheme = 2, null));
-					list.add(new ModuleCard("Royal Gold", "Золотой премиум", () -> "Gold", () -> hudTheme == 3, () -> hudTheme = 3, null));
 				}
 			}
 			return list;
@@ -1068,7 +940,7 @@ public class RostVisualsClient implements ClientModInitializer {
 			if (searchQuery.isEmpty()) return getTabCards(topTab);
 			List<ModuleCard> res = new ArrayList<>();
 			String q = searchQuery.toLowerCase(Locale.ROOT);
-			for (int t : List.of(0, 1, 2, 4)) {
+			for (int t : List.of(0, 1, 2)) {
 				for (ModuleCard card : getTabCards(t)) {
 					if (card.name.toLowerCase(Locale.ROOT).contains(q) || card.desc.toLowerCase(Locale.ROOT).contains(q)) {
 						res.add(card);
@@ -1077,9 +949,10 @@ public class RostVisualsClient implements ClientModInitializer {
 			}
 			return res;
 		}
+
 		@Override
 		public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-			context.fill(0, 0, this.width, this.height, 0x2408080D);
+			context.fill(0, 0, this.width, this.height, 0x2208080D);
 		}
 
 		@Override
@@ -1092,8 +965,24 @@ public class RostVisualsClient implements ClientModInitializer {
 			int wy = (this.height - winH) / 2 - 8;
 			int accent = getAccentColor();
 
+			if (draggingHud != 0) {
+				context.fill(this.width / 2, 0, this.width / 2 + 1, this.height, (accent & 0x00FFFFFF) | 0x88000000);
+				context.fill(0, this.height / 2, this.width, this.height / 2 + 1, (accent & 0x00FFFFFF) | 0x55000000);
+			}
+
+			if (targetHudEnabled && currentTarget == null) {
+				int dx = thudX;
+				int dy = (thudY >= 0) ? thudY : (this.height - 80);
+				drawRoundedRect(context, dx - 1, dy - 1, 138, 44, 11, (accent & 0x00FFFFFF) | 0x88000000);
+				drawRoundedRect(context, dx, dy, 136, 42, 10, 0xE6111116);
+				drawRoundedRect(context, dx + 6, dy + 5, 20, 20, 6, getAccentSoftColor());
+				context.drawText(this.textRenderer, "Target HUD", dx + 32, dy + 6, 0xFFFFFFFF, false);
+				context.drawText(this.textRenderer, "20hp", dx + 104, dy + 6, getSecondaryTextColor(), false);
+				drawRoundedRect(context, dx + 32, dy + 18, 95, 4, 2, accent);
+			}
+
 			drawRoundedRect(context, wx - 1, wy - 1, winW + 2, winH + 2, 13, 0x33FFFFFF);
-			drawRoundedRect(context, wx, wy, winW, winH, 12, 0xCC111116);
+			drawRoundedRect(context, wx, wy, winW, winH, 12, glassBlur ? 0xCC111116 : 0xF2111116);
 
 			List<String> tabs = List.of("Visuals", "HUD", "Utilities", "Binds");
 			int tx = wx + 12;
@@ -1109,18 +998,22 @@ public class RostVisualsClient implements ClientModInitializer {
 				tx += tw + 13;
 			}
 
-			int gearX = wx + winW - 22;
-			int searchX = gearX - 18;
+			int gearX = wx + winW - 20;
+			int searchX = gearX - 16;
+			int sunX = searchX - 16;
+			context.drawText(this.textRenderer, "☀", sunX, ty - 1, customSkyEnabled ? accent : 0xFF9B9AA8, false);
 			context.drawText(this.textRenderer, "⌕", searchX, ty - 1, searching ? accent : 0xFF9B9AA8, false);
 			context.drawText(this.textRenderer, "⚙", gearX, ty - 1, (topTab == 4) ? accent : 0xFF9B9AA8, false);
 
 			if (searching) {
 				drawRoundedRect(context, wx + 10, wy + 24, winW - 20, 15, 5, 0xE61B1A24);
-				String sTxt = searchQuery.isEmpty() ? "Введите название модуля..." : searchQuery + "_";
+				String sTxt = searchQuery.isEmpty() ? "Поиск модуля..." : searchQuery + "_";
 				context.drawText(this.textRenderer, sTxt, wx + 15, wy + 28, searchQuery.isEmpty() ? 0xFF6B6A7B : 0xFFFFFFFF, false);
 			}
 
-			if (topTab == 3 && !searching) {
+			if (topTab == 4 && !searching) {
+				renderGearAndConfigsTab(context, wx + 10, wy + 28, winW - 20, winH - 36, accent);
+			} else if (topTab == 3 && !searching) {
 				renderKeyboardBindsTab(context, wx + 10, wy + 27, winW - 20, winH - 34, accent);
 			} else {
 				List<ModuleCard> cards = getVisibleCards();
@@ -1181,7 +1074,7 @@ public class RostVisualsClient implements ClientModInitializer {
 			drawRoundedRect(context, dockX - 1, dockY - 1, dockW + 2, dockH + 2, 8, 0x33FFFFFF);
 			drawRoundedRect(context, dockX, dockY, dockW, dockH, 7, 0xD9111116);
 
-			List<String> dockIcons = List.of("✦", "▣", "⚙", "⌨", "◈");
+			List<String> dockIcons = List.of("✦", "▣", "☀", "⌨", "⚙");
 			for (int i = 0; i < dockIcons.size(); i++) {
 				int ix = dockX + 8 + i * 27;
 				int iy = dockY + 3;
@@ -1191,92 +1084,71 @@ public class RostVisualsClient implements ClientModInitializer {
 				}
 				context.drawText(this.textRenderer, dockIcons.get(i), ix + 7, iy + 4, act ? accent : 0xFF8B8A99, false);
 			}
+
+			if (settingsPopupCard != null) {
+				int pw = 160;
+				int ph = 64;
+				int px = wx - pw - 8;
+				if (px < 6) px = wx + 12;
+				int py = wy + 24;
+
+				drawRoundedRect(context, px - 1, py - 1, pw + 2, ph + 2, 9, accent);
+				drawRoundedRect(context, px, py, pw, ph, 8, 0xF214131B);
+				context.drawText(this.textRenderer, settingsPopupCard.name() + " Settings", px + 8, py + 7, 0xFFFFFFFF, false);
+				context.drawText(this.textRenderer, "✕", px + pw - 14, py + 7, 0xFF9B9AA8, false);
+
+				drawRoundedRect(context, px + 8, py + 23, pw - 16, 16, 5, 0xFF1E1D28);
+				context.drawText(this.textRenderer, "Режим: " + settingsPopupCard.mode().get(), px + 13, py + 27, getSecondaryTextColor(), false);
+				context.drawText(this.textRenderer, "Нажми чтобы сменить", px + 13, py + 45, 0xFF7E7D8B, false);
+			}
 		}
 
-		private void renderKeyboardBindsTab(DrawContext ctx, int x, int y, int w, int h, int accent) {
-			drawRoundedRect(ctx, x, y, w, 92, 7, 0xCC181721);
+		private void renderGearAndConfigsTab(DrawContext ctx, int x, int y, int w, int h, int accent) {
+			drawRoundedRect(ctx, x, y, w, h, 8, 0xCC181721);
 
-			int keyGap = 2;
-			int keyH = 12;
-
-			for (int r = 0; r < KB_LABELS.size(); r++) {
-				int cols = KB_LABELS.get(r).size();
-				int ky = y + 4 + r * (keyH + 2);
-				int rowInnerW = w - 6;
-
-				if (r == 5) {
-					List<Integer> widths = List.of(32, 32, rowInnerW - 68);
-					int curX = x + 3;
-					for (int c = 0; c < 3; c++) {
-						int kw = widths.get(c);
-						drawSingleKey(ctx, curX, ky, kw, keyH, KB_LABELS.get(r).get(c), KB_CODES.get(r).get(c), accent);
-						curX += kw + keyGap;
-					}
-				} else {
-					int kw = (rowInnerW - keyGap * (cols - 1)) / cols;
-					int totalW = kw * cols + keyGap * (cols - 1);
-					int startX = x + (w - totalW) / 2;
-					for (int c = 0; c < cols; c++) {
-						int kx = startX + c * (kw + keyGap);
-						drawSingleKey(ctx, kx, ky, kw, keyH, KB_LABELS.get(r).get(c), KB_CODES.get(r).get(c), accent);
-					}
+			ctx.drawText(this.textRenderer, "Accent Color", x + 10, y + 7, 0xFFFFFFFF, false);
+			List<Integer> palette = List.of(0xFF8B5CF6, 0xFF00D4FF, 0xFF22C55E, 0xFFFACC15, 0xFFF43F5E, 0xFFE2E8F0);
+			for (int i = 0; i < palette.size(); i++) {
+				int cx = x + 10 + i * 21;
+				int cy = y + 19;
+				if (hudTheme == i) {
+					drawRoundedRect(ctx, cx - 2, cy - 2, 16, 16, 8, 0xFFFFFFFF);
 				}
+				drawRoundedRect(ctx, cx, cy, 12, 12, 6, palette.get(i));
 			}
 
-			int py = y + 95;
-			int ph = h - 95;
-			drawRoundedRect(ctx, x, py, w, ph, 7, 0xCC181721);
+			drawRoundedRect(ctx, x + 148, y + 17, 74, 16, 5, glassBlur ? accent : 0xFF242330);
+			ctx.drawText(this.textRenderer, "Стекло: " + (glassBlur ? "ВКЛ" : "ВЫКЛ"), x + 153, y + 21, 0xFFFFFFFF, false);
 
-			String keyTitle = "Клавиша " + getSelectedKeyLabel() + " -> " + formatActionHuman(keyBindingsMap.get(selectedKeyCode));
-			ctx.drawText(this.textRenderer, keyTitle, x + 7, py + 4, 0xFFFFFFFF, false);
+			drawRoundedRect(ctx, x + 228, y + 17, w - 238, 16, 5, 0xFF242330);
+			ctx.drawText(this.textRenderer, "Сброс HUD", x + 234, y + 21, getSecondaryTextColor(), false);
 
-			List<String> types = List.of("Команда", "Модуль", "Свап");
-			int tx = x + 7;
-			int ty = py + 15;
-			for (int i = 0; i < types.size(); i++) {
-				int tw = this.textRenderer.getWidth(types.get(i)) + 8;
-				boolean active = (actionType == i);
-				drawRoundedRect(ctx, tx, ty, tw, 13, 4, active ? accent : 0xFF242330);
-				ctx.drawText(this.textRenderer, types.get(i), tx + 4, ty + 3, active ? 0xFFFFFFFF : 0xFF9D9CAC, false);
-				tx += tw + 4;
-			}
+			ctx.drawText(this.textRenderer, "Конфиги (Профили настроек)", x + 10, y + 40, 0xFFFFFFFF, false);
 
-			int valY = py + 31;
-			int valW = w - 76;
-			drawRoundedRect(ctx, x + 7, valY, valW, 15, 4, 0xFF121117);
+			int inputY = y + 52;
+			int inputW = w - 82;
+			drawRoundedRect(ctx, x + 10, inputY, inputW, 17, 5, 0xFF121117);
+			String dispCfg = typingConfigName ? (configNameInput + "_") : configNameInput;
+			ctx.drawText(this.textRenderer, "Имя: " + dispCfg, x + 15, inputY + 5, typingConfigName ? 0xFFFFFFFF : getSecondaryTextColor(), false);
 
-			if (actionType == 0) {
-				String disp = typingCommand ? (cmdInput + "_") : cmdInput;
-				ctx.drawText(this.textRenderer, disp, x + 11, valY + 4, typingCommand ? 0xFFFFFFFF : getSecondaryTextColor(), false);
-			} else if (actionType == 1) {
-				ctx.drawText(this.textRenderer, ALL_MODULES.get(moduleIndex), x + 11, valY + 4, getSecondaryTextColor(), false);
+			drawRoundedRect(ctx, x + w - 68, inputY, 58, 17, 5, accent);
+			ctx.drawText(this.textRenderer, "Сохранить", x + w - 62, inputY + 5, 0xFFFFFFFF, false);
+
+			List<String> profiles = listConfigProfiles();
+			int py = y + 75;
+			if (profiles.isEmpty()) {
+				ctx.drawText(this.textRenderer, "Нет профилей. Введи имя (напр. pvp) и нажми Сохранить.", x + 10, py + 4, 0xFF6E6D7C, false);
 			} else {
-				String swapName = (swapIndex == 1) ? "Копьё+Рука" : "Булава+Меч";
-				ctx.drawText(this.textRenderer, swapName, x + 11, valY + 4, getSecondaryTextColor(), false);
-			}
-
-			int saveX = x + w - 65;
-			drawRoundedRect(ctx, saveX, valY, 32, 15, 4, accent);
-			ctx.drawText(this.textRenderer, "Ок", saveX + 10, valY + 4, 0xFFFFFFFF, false);
-
-			int delX = x + w - 30;
-			drawRoundedRect(ctx, delX, valY, 24, 15, 4, 0xFF2B2A36);
-			ctx.drawText(this.textRenderer, "Х", delX + 9, valY + 4, 0xFFFF6B8B, false);
-		}
-
-		private void drawSingleKey(DrawContext ctx, int kx, int ky, int kw, int kh, String lbl, int code, int accent) {
-			boolean selected = (code == selectedKeyCode);
-			boolean hasBind = keyBindingsMap.containsKey(code);
-			int bg = selected ? accent : (hasBind ? 0xFF2B283A : 0xFF22212D);
-			drawRoundedRect(ctx, kx, ky, kw, kh, 3, bg);
-
-			if (hasBind && !selected) {
-				ctx.fill(kx + 2, ky + kh - 2, kx + kw - 2, ky + kh - 1, accent);
-			}
-			int lw = this.textRenderer.getWidth(lbl);
-			ctx.drawText(this.textRenderer, lbl, kx + (kw - lw) / 2, ky + 2,
-					selected ? 0xFFFFFFFF : (hasBind ? getSecondaryTextColor() : 0xFFB0AFBE), false);
-		}
+				int px = x + 10;
+				for (int i = 0; i < Math.min(3, profiles.size()); i++) {
+					String prof = profiles.get(i);
+					int cardW = (w - 28) / 3;
+					drawRoundedRect(ctx, px, py, cardW, 24, 5, 0xFF201F2B);
+					ctx.drawText(this.textRenderer, prof, px + 6, py + 4, 0xFFFFFFFF, false);
+					ctx.drawText(this.textRenderer, "Загр.", px + 6, py + 14, getSecondaryTextColor(), false);
+					ctx.drawText(this.textRenderer, "Удал.", px + cardW - 28, py + 14, 0xFFFF6B8B, false);
+					px += cardW + 4;
+				}
 		@Override
 		public boolean mouseClicked(Click click, boolean doubled) {
 			double mouseX = click.x();
@@ -1286,6 +1158,24 @@ public class RostVisualsClient implements ClientModInitializer {
 			int winH = Math.min(182, this.height - 46);
 			int wx = (this.width - winW) / 2;
 			int wy = (this.height - winH) / 2 - 8;
+
+			if (settingsPopupCard != null) {
+				int pw = 160;
+				int ph = 64;
+				int px = wx - pw - 8;
+				if (px < 6) px = wx + 12;
+				int py = wy + 24;
+				if (mouseX >= px && mouseX <= px + pw && mouseY >= py && mouseY <= py + ph) {
+					if (mouseX >= px + pw - 18 && mouseY <= py + 18) {
+						settingsPopupCard = null;
+					} else if (settingsPopupCard.cycle() != null) {
+						settingsPopupCard.cycle().run();
+						saveConfig();
+					}
+					return true;
+				}
+				settingsPopupCard = null;
+			}
 
 			int dockW = 148;
 			int dockH = 22;
@@ -1298,6 +1188,7 @@ public class RostVisualsClient implements ClientModInitializer {
 						topTab = i;
 						page = 0;
 						searching = false;
+						typingConfigName = false;
 						searchQuery = "";
 						if (topTab == 3) syncEditorFromSelectedKey();
 						return true;
@@ -1307,17 +1198,19 @@ public class RostVisualsClient implements ClientModInitializer {
 			}
 
 			if (mouseX < wx || mouseX > wx + winW || mouseY < wy || mouseY > wy + winH) {
-				if (watermarkEnabled && mouseX >= wmX && mouseX <= wmX + 85 && mouseY >= wmY && mouseY <= wmY + 20) {
+				int curWmX = (wmX >= 0) ? wmX : (this.width - 170);
+				if (watermarkEnabled && mouseX >= curWmX && mouseX <= curWmX + 165 && mouseY >= wmY && mouseY <= wmY + 20) {
 					draggingHud = 1;
 					return true;
 				}
-				if (potionHudEnabled && mouseX >= potX && mouseX <= potX + 114 && mouseY >= Math.max(0, potY) && mouseY <= Math.max(0, potY) + 80) {
+				int curPotX = (potX >= 0) ? potX : (this.width - 132);
+				int curPotY = (potY >= 0) ? potY : (this.height - 90);
+				if (potionHudEnabled && mouseX >= curPotX && mouseX <= curPotX + 122 && mouseY >= curPotY && mouseY <= curPotY + 80) {
 					draggingHud = 2;
 					return true;
 				}
-				int curThudX = (thudX >= 0) ? thudX : (this.width / 2 + 16);
-				int curThudY = (thudY >= 0) ? thudY : (this.height / 2 + 34);
-				if (targetHudEnabled && mouseX >= curThudX && mouseX <= curThudX + 132 && mouseY >= curThudY && mouseY <= curThudY + 34) {
+				int curThudY = (thudY >= 0) ? thudY : (this.height - 80);
+				if (targetHudEnabled && mouseX >= thudX && mouseX <= thudX + 136 && mouseY >= curThudY && mouseY <= curThudY + 42) {
 					draggingHud = 3;
 					return true;
 				}
@@ -1334,6 +1227,7 @@ public class RostVisualsClient implements ClientModInitializer {
 					topTab = i;
 					page = 0;
 					searching = false;
+					typingConfigName = false;
 					searchQuery = "";
 					if (topTab == 3) syncEditorFromSelectedKey();
 					return true;
@@ -1341,8 +1235,14 @@ public class RostVisualsClient implements ClientModInitializer {
 				tx += tw + 13;
 			}
 
-			int gearX = wx + winW - 22;
-			int searchX = gearX - 18;
+			int gearX = wx + winW - 20;
+			int searchX = gearX - 16;
+			int sunX = searchX - 16;
+			if (mouseX >= sunX - 4 && mouseX <= sunX + 12 && mouseY >= ty - 4 && mouseY <= ty + 14) {
+				customSkyEnabled = !customSkyEnabled;
+				saveConfig();
+				return true;
+			}
 			if (mouseX >= searchX - 4 && mouseX <= searchX + 12 && mouseY >= ty - 4 && mouseY <= ty + 14) {
 				searching = !searching;
 				if (!searching) searchQuery = "";
@@ -1353,7 +1253,70 @@ public class RostVisualsClient implements ClientModInitializer {
 				topTab = 4;
 				page = 0;
 				searching = false;
+				typingConfigName = false;
 				searchQuery = "";
+				return true;
+			}
+
+			if (topTab == 4 && !searching) {
+				int gx = wx + 10;
+				int gy = wy + 28;
+				int gw = winW - 20;
+				for (int i = 0; i < 6; i++) {
+					int cx = gx + 10 + i * 21;
+					int cy = gy + 19;
+					if (mouseX >= cx - 3 && mouseX <= cx + 15 && mouseY >= cy - 3 && mouseY <= cy + 15) {
+						hudTheme = i;
+						saveConfig();
+						return true;
+					}
+				}
+				if (mouseX >= gx + 148 && mouseX <= gx + 222 && mouseY >= gy + 17 && mouseY <= gy + 33) {
+					glassBlur = !glassBlur;
+					saveConfig();
+					return true;
+				}
+				if (mouseX >= gx + 228 && mouseY >= gy + 17 && mouseY <= gy + 33) {
+					wmX = -1;
+					wmY = 26;
+					thudX = 12;
+					thudY = -1;
+					potX = -1;
+					potY = -1;
+					saveConfig();
+					return true;
+				}
+
+				int inputY = gy + 52;
+				int inputW = gw - 82;
+				if (mouseX >= gx + 10 && mouseX <= gx + 10 + inputW && mouseY >= inputY && mouseY <= inputY + 17) {
+					typingConfigName = true;
+					return true;
+				}
+				if (mouseX >= gx + gw - 68 && mouseX <= gx + gw - 10 && mouseY >= inputY && mouseY <= inputY + 17) {
+					typingConfigName = false;
+					saveConfigProfile(configNameInput);
+					return true;
+				}
+
+				List<String> profiles = listConfigProfiles();
+				int py = gy + 75;
+				if (!profiles.isEmpty() && mouseY >= py && mouseY <= py + 24) {
+					int px = gx + 10;
+					for (int i = 0; i < Math.min(3, profiles.size()); i++) {
+						int cardW = (gw - 28) / 3;
+						if (mouseX >= px && mouseX <= px + cardW) {
+							String prof = profiles.get(i);
+							if (mouseX >= px + cardW - 32) {
+								deleteConfigProfile(prof);
+							} else {
+								loadConfigProfile(prof);
+							}
+							return true;
+						}
+						px += cardW + 4;
+					}
+				}
 				return true;
 			}
 
@@ -1386,11 +1349,11 @@ public class RostVisualsClient implements ClientModInitializer {
 				if (mouseX >= cx && mouseX <= cx + cardW && mouseY >= cy && mouseY <= cy + cardH) {
 					int sx = cx + cardW - 32;
 					if (c.cycle() != null && mouseX >= sx - 20 && mouseX < sx) {
-						c.cycle().run();
+						settingsPopupCard = c;
 					} else {
 						c.toggle().run();
+						saveConfig();
 					}
-					saveConfig();
 					return true;
 				}
 			}
@@ -1413,16 +1376,20 @@ public class RostVisualsClient implements ClientModInitializer {
 		@Override
 		public boolean mouseDragged(Click click, double offsetX, double offsetY) {
 			if (draggingHud == 1) {
-				wmX = MathHelper.clamp((int) click.x() - 30, 2, this.width - 70);
+				int nx = MathHelper.clamp((int) click.x() - 70, 2, this.width - 150);
+				if (Math.abs((nx + 75) - this.width / 2) < 8) nx = this.width / 2 - 75;
+				wmX = nx;
 				wmY = MathHelper.clamp((int) click.y() - 8, 2, this.height - 20);
 				return true;
 			} else if (draggingHud == 2) {
-				potX = MathHelper.clamp((int) click.x() - 50, 2, this.width - 116);
+				potX = MathHelper.clamp((int) click.x() - 50, 2, this.width - 124);
 				potY = MathHelper.clamp((int) click.y() - 10, 2, this.height - 40);
 				return true;
 			} else if (draggingHud == 3) {
-				thudX = MathHelper.clamp((int) click.x() - 60, 2, this.width - 134);
-				thudY = MathHelper.clamp((int) click.y() - 15, 2, this.height - 36);
+				int nx = MathHelper.clamp((int) click.x() - 68, 2, this.width - 138);
+				if (Math.abs((nx + 68) - this.width / 2) < 8) nx = this.width / 2 - 68;
+				thudX = nx;
+				thudY = MathHelper.clamp((int) click.y() - 20, 2, this.height - 44);
 				return true;
 			}
 			return super.mouseDragged(click, offsetX, offsetY);
@@ -1529,6 +1496,10 @@ public class RostVisualsClient implements ClientModInitializer {
 			String s = input.asString();
 			if (s.isEmpty()) return super.charTyped(input);
 
+			if (topTab == 4 && typingConfigName) {
+				if (configNameInput.length() < 12) configNameInput += s;
+				return true;
+			}
 			if (topTab == 3 && typingCommand) {
 				if (cmdInput.length() < 32) cmdInput += s;
 				return true;
@@ -1544,6 +1515,17 @@ public class RostVisualsClient implements ClientModInitializer {
 		@Override
 		public boolean keyPressed(net.minecraft.client.input.KeyInput input) {
 			int key = input.key();
+			if (topTab == 4 && typingConfigName) {
+				if (key == GLFW.GLFW_KEY_BACKSPACE && !configNameInput.isEmpty()) {
+					configNameInput = configNameInput.substring(0, configNameInput.length() - 1);
+					return true;
+				}
+				if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_ESCAPE) {
+					typingConfigName = false;
+					saveConfigProfile(configNameInput);
+					return true;
+				}
+			}
 			if (topTab == 3 && typingCommand) {
 				if (key == GLFW.GLFW_KEY_BACKSPACE && !cmdInput.isEmpty()) {
 					cmdInput = cmdInput.substring(0, cmdInput.length() - 1);
@@ -1572,3 +1554,4 @@ public class RostVisualsClient implements ClientModInitializer {
 		}
 	}
 }
+
