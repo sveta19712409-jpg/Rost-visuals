@@ -23,6 +23,7 @@ import net.minecraft.client.gui.PlayerSkinDrawer;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.RenderLayers;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.render.VertexConsumer;
@@ -202,8 +203,9 @@ public class RostVisualsClient implements ClientModInitializer {
 			if (context.matrices() == null || context.consumers() == null) return;
 
 			MatrixStack matrices = context.matrices();
-			Vec3d cam = context.camera().getPos();
-			float tickDelta = context.tickCounter().getTickProgress(true);
+			Vec3d cam = client.gameRenderer.getCamera().getPos();
+					
+			float tickDelta = client.getRenderTickCounter().getTickProgress(true);
 
 			double px = MathHelper.lerp(tickDelta, client.player.lastRenderX, client.player.getX()) - cam.x;
 			double py = MathHelper.lerp(tickDelta, client.player.lastRenderY, client.player.getY()) + client.player.getHeight() + 0.04 - cam.y;
@@ -218,7 +220,7 @@ public class RostVisualsClient implements ClientModInitializer {
 			int gTop = (baseRgb >> 8) & 0xFF;
 			int bTop = baseRgb & 0xFF;
 
-			VertexConsumer lines = context.consumers().getBuffer(RenderLayers.getLines());
+			VertexConsumer lines = context.consumers().getBuffer(RenderLayers.lines());
 			int segments = 64;
 			float radius = 0.64f;
 			float height = 0.36f;
