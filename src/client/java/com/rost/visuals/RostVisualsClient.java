@@ -101,6 +101,7 @@ public class RostVisualsClient implements ClientModInitializer {
 	public static boolean potionHudEnabled = true;
 	public static int potX = -1, potY = -1;
 	public static boolean keybindsHudEnabled = true;
+	public static int kbX = 10, kbY = 28;
 	public static boolean deathWaypointEnabled = true;
 	public static boolean topHpEnabled = false;
 	public static boolean keystrokesEnabled = false;
@@ -495,7 +496,6 @@ public class RostVisualsClient implements ClientModInitializer {
 
 						client.world.addParticleClient(new DustParticleEffect(0xFF000000 | rgb, 1.2f), true, true, px, ty, pz, 0, 0.03, 0);
 					}
-						}
 				} else {
 					auraTarget = null;
 				}
@@ -642,7 +642,8 @@ public class RostVisualsClient implements ClientModInitializer {
 				this::renderHud
 		);
 	}
-private static boolean isKeyJustPressed(long window, int keyCode) {
+
+	private static boolean isKeyJustPressed(long window, int keyCode) {
 		boolean down = GLFW.glfwGetKey(window, keyCode) == GLFW.GLFW_PRESS;
 		if (down) {
 			return pressedKeysCache.add(keyCode);
@@ -852,7 +853,6 @@ private static boolean isKeyJustPressed(long window, int keyCode) {
 		if (raw.equals("SWAP:0")) return "Булава+Меч";
 		return raw;
 	}
-
 	private void renderHud(DrawContext context, RenderTickCounter tickCounter) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (client.player == null || client.options.hudHidden) return;
@@ -878,6 +878,213 @@ private static boolean isKeyJustPressed(long window, int keyCode) {
 			int bw = client.textRenderer.getWidth(fullStr) + 24;
 			int bx = (wmX >= 0) ? wmX : (sw - bw - 10);
 			int by = wmY;
+
+			drawRoundedRect(context, bx - 1, by - 1, bw + 2, bh + 2, 10, (accent & 0x00FFFFFF) | 0x66000000);
+			drawRoundedRect(context, bx, by, bw, bh, 9, bgAlpha);
+			drawRoundedRect(context, bx + 6, by + 6, 6, 6, 3, accent);
+
+			int curX = bx + 16;
+			context.drawText(client.textRenderer, "Rostvisual", curX, by + 5, accent, false);
+			curX += client.textRenderer.getWidth("Rostvisual");
+			context.drawText(client.textRenderer, "  |  " + nick + "  |  ", curX, by + 5, 0xFFFFFFFF, false);
+			curX += client.textRenderer.getWidth("  |  " + nick + "  |  ");
+			context.drawText(client.textRenderer, pingStr + "  |  " + fpsStr, curX, by + 5, 0xFFB0AFBE, false);
+		}
+
+		if (deathWaypointEnabled && !Double.isNaN(deathX)) {
+			int dist = (int) Math.round(Math.sqrt(
+					Math.pow(client.player.getX() - deathX, 2) +
+					Math.pow(client.player.getY() - deathY, 2) +
+					Math.pow(client.player.getZ() - deathZ, 2)));
+			String label = "Метка смерти ";
+			String distStr = dist + "м";
+			int dw = client.textRenderer.getWidth(label + distStr) + 22;
+			int dx = sw / 2 - dw / 2;
+			int dy = 26;
+
+			drawRoundedRect(context, dx - 1, dy - 1, dw + 2, 18, 10, (accent & 0x00FFFFFF) | 0x55000000);
+			drawRoundedRect(context, dx, dy, dw, 16, 9, bgAlpha);
+			drawRoundedRect(context, dx + 6, dy + 5, 6, 6, 3, accent);
+			context.drawText(client.textRenderer, label, dx + 15, dy + 4, 0xFFFFFFFF, false);
+			context.drawText(client.textRenderer, distStr, dx + 15 + client.textRenderer.getWidth(label), dy + 4, accent, false);
+		}
+
+		if (keybindsHudEnabled && !keyBindingsMap.isEmpty()) {
+			int kx = kbX;
+			int ky = kbY;
+			int rows = Math.min(5, keyBindingsMap.size());
+			int kw = 108;
+			int kh = 20 + rows * 12;
+
+			drawRoundedRect(context, kx - 1, ky - 1, kw + 2, kh + 2, 9, (accent & 0x00FFFFFF) | 0x44000000);
+			drawRoundedRect(context, kx, ky, kw, kh, 8, bgAlpha);
+			drawRoundedRect(context, kx + 6, ky + 6, 6, 6, 3, accent);
+			context.drawText(client.textRenderer, "Keybinds", kx + 15, ky + 5, 0xFFFFFFFF, false);
+
+			int ry = ky + 18;
+			int shown = 0;
+			for (Map.Entry<Integer, String> entry : keyBindingsMap.entrySet()) {
+				if (shown >= 5) break;
+				String act = getActionShortLabel(entry.getValue());
+				if (act.length() > 10) act = act.substring(0, 10);
+				String keyName = getKeyShortName(entry.getKey());
+				context.drawText(client.textRenderer, act, kx + 7, ry, 0xFF9A99A8, false);
+				int keyW = client.textRenderer.getWidth(keyName);
+				context.drawText(client.textRenderer, keyName, kx + kw - 7 - keyW, ry, getSecondaryTextColor(), false);
+				ry += 12;
+				shown++;
+			}
+		}
+
+		if (customCrosshairEnabled) {
+			int cx = sw / 2;
+			int cy = sh / 2;
+			context.fill(cx - 1, cy - 1, cx + 1, cy + 1, accent);
+			context.fill(cx - 6, cy, cx - 2, cy + 1, 0xFFFFFFFF);
+			context.fill(cx + 2, cy, cx + 6, cy + 1, 0xFFFFFFFF);
+			context.fill(cx, cy - 6, cx + 1, cy - 2, 0xFFFFFFFF);
+			context.fill(cx, cy + 2, cx + 1, cy + 6, 0xFFFFFFFF);
+		}
+
+		if (fallDamageEnabled && client.player.fallDistance > 3.0f && !client.player.isOnGround()) {
+			float dmg = (float) Math.max(0.0, client.player.fallDistance - 3.0);
+			boolean lethal = dmg >= client.player.getHealth();
+			String fdStr = lethal
+					? String.format("☠ ПАДЕНИЕ: -%.1f HP (СМЕРТЬ)", dmg)
+					: String.format("⬇ ПАДЕНИЕ: -%.1f HP", dmg);
+			int fdw = client.textRenderer.getWidth(fdStr) + 16;
+			int fdx = sw / 2 - fdw / 2;
+			int fdy = sh - 56;
+			drawRoundedRect(context, fdx, fdy, fdw, 15, 7, 0xE6111116);
+			context.drawCenteredTextWithShadow(client.textRenderer, fdStr, sw / 2, fdy + 3, lethal ? 0xFFFF2E4C : 0xFFFACC15);
+		}
+
+		if (potionHudEnabled) {
+			Collection<StatusEffectInstance> effects = client.player.getStatusEffects();
+			if (!effects.isEmpty()) {
+				int pw = 122;
+				int ph = 20 + effects.size() * 13;
+				int px = (potX >= 0) ? potX : (sw - pw - 10);
+				int py = (potY >= 0) ? potY : (sh - ph - 36);
+
+				drawRoundedRect(context, px - 1, py - 1, pw + 2, ph + 2, 9, (accent & 0x00FFFFFF) | 0x44000000);
+				drawRoundedRect(context, px, py, pw, ph, 8, bgAlpha);
+				drawRoundedRect(context, px + 6, py + 6, 6, 6, 3, accent);
+				context.drawText(client.textRenderer, "Potions", px + 15, py + 5, 0xFFFFFFFF, false);
+
+				int rowY = py + 18;
+				for (StatusEffectInstance eff : effects) {
+					int effCol = 0xFF000000 | eff.getEffectType().value().getColor();
+					context.fill(px + 6, rowY, px + 8, rowY + 9, effCol);
+
+					String name = eff.getEffectType().value().getName().getString();
+					int amp = eff.getAmplifier();
+					if (amp == 1) name += " II";
+					else if (amp == 2) name += " III";
+					else if (amp >= 3) name += " " + (amp + 1);
+
+					int totalSec = eff.getDuration() / 20;
+					String timeStr = eff.isInfinite() ? "∞" : (totalSec >= 60 ? (totalSec / 60) + "m" + (totalSec % 60) + "s" : totalSec + "s");
+
+					int tw = client.textRenderer.getWidth(timeStr);
+					int maxNameW = pw - tw - 18;
+					while (name.length() > 3 && client.textRenderer.getWidth(name) > maxNameW) {
+						name = name.substring(0, name.length() - 1);
+					}
+
+					int timeColor = (!eff.isInfinite() && totalSec <= 10) ? 0xFFFF4D6D : 0xFF9A99A8;
+					context.drawText(client.textRenderer, name, px + 11, rowY + 1, 0xFFEAEAF2, false);
+					context.drawText(client.textRenderer, timeStr, px + pw - 6 - tw, rowY + 1, timeColor, false);
+					rowY += 13;
+				}
+			}
+		}
+
+		if (topHpEnabled) {
+			float myHp = Math.max(0.0f, client.player.getHealth());
+			float myAbs = Math.max(0.0f, client.player.getAbsorptionAmount());
+			String hpStr = myAbs > 0.0f
+					? String.format("❤ %.1f HP (+%.1f)", myHp, myAbs)
+					: String.format("❤ %.1f HP", myHp);
+
+			int bw = client.textRenderer.getWidth(hpStr) + 18;
+			int bx = sw / 2 - bw / 2;
+			int by = 48;
+
+			drawRoundedRect(context, bx, by, bw, 16, 8, bgAlpha);
+			int textColor = myHp <= 6.0f ? 0xFFFF4D6D : getSecondaryTextColor();
+			context.drawCenteredTextWithShadow(client.textRenderer, hpStr, sw / 2, by + 4, textColor);
+		}
+
+		if (keystrokesEnabled) {
+			int kx = 12;
+			int ky = sh / 2 - 20;
+			drawKeyBox(context, client, "W", kx + 22, ky, client.options.forwardKey.isPressed(), accent);
+			drawKeyBox(context, client, "A", kx, ky + 22, client.options.leftKey.isPressed(), accent);
+			drawKeyBox(context, client, "S", kx + 22, ky + 22, client.options.backKey.isPressed(), accent);
+			drawKeyBox(context, client, "D", kx + 44, ky + 22, client.options.rightKey.isPressed(), accent);
+		}
+
+		if (!targetHudEnabled || currentTarget == null) return;
+		LivingEntity target = currentTarget;
+
+		int width = 136;
+		int height = 42;
+		int x = thudX;
+		int y = (thudY >= 0) ? thudY : (sh - height - 38);
+
+		drawRoundedRect(context, x - 1, y - 1, width + 2, height + 2, 11, (accent & 0x00FFFFFF) | 0x66000000);
+		drawRoundedRect(context, x, y, width, height, 10, bgAlpha);
+
+		int headSize = 20;
+		int hx = x + 6;
+		int hy = y + 5;
+		if (target instanceof AbstractClientPlayerEntity playerTarget) {
+			PlayerSkinDrawer.draw(context, playerTarget.getSkin(), hx, hy, headSize);
+		} else {
+			drawRoundedRect(context, hx, hy, headSize, headSize, 6, getAccentSoftColor());
+			String letter = target.getName().getString().isEmpty() ? "?" : target.getName().getString().substring(0, 1).toUpperCase(Locale.ROOT);
+			context.drawCenteredTextWithShadow(client.textRenderer, letter, hx + headSize / 2, hy + 6, 0xFFFFFFFF);
+		}
+
+		String name = target.getName().getString();
+		if (name.length() > 11) name = name.substring(0, 11);
+		context.drawText(client.textRenderer, name, hx + headSize + 6, y + 6, 0xFFFFFFFF, false);
+
+		float hp = Math.max(0.0f, target.getHealth());
+		float maxHp = Math.max(1.0f, target.getMaxHealth());
+		animatedHealth = MathHelper.lerp(0.15f, animatedHealth, Math.min(hp, maxHp));
+
+		String hpText = String.format("%.0fhp", hp);
+		int hpw = client.textRenderer.getWidth(hpText);
+		context.drawText(client.textRenderer, hpText, x + width - 7 - hpw, y + 6, getSecondaryTextColor(), false);
+
+		int barX = hx + headSize + 6;
+		int barY = y + 18;
+		int barW = width - headSize - 19;
+		int filledW = (int) (barW * MathHelper.clamp(animatedHealth / maxHp, 0.0f, 1.0f));
+
+		drawRoundedRect(context, barX, barY, barW, 4, 2, 0xFF221F30);
+		int barColor = (hp / maxHp) > 0.30f ? accent : 0xFFFF4D6D;
+		drawRoundedRect(context, barX, barY, filledW, 4, 2, barColor);
+
+		List<EquipmentSlot> slots = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.OFFHAND);
+		int ix = barX;
+		for (EquipmentSlot slot : slots) {
+			ItemStack stack = target.getEquippedStack(slot);
+			if (!stack.isEmpty()) {
+				context.drawItem(stack, ix, y + 24);
+				ix += 16;
+			}
+		}
+	}
+
+	private void drawKeyBox(DrawContext context, MinecraftClient client, String label, int x, int y, boolean pressed, int accent) {
+		drawRoundedRect(context, x, y, 20, 20, 6, pressed ? accent : 0xB8121117);
+		int tw = client.textRenderer.getWidth(label);
+		context.drawText(client.textRenderer, label, x + (20 - tw) / 2, y + 6, pressed ? 0xFFFFFFFF : 0xFFB0AFBE, false);
+	}
+
 	public static void saveConfig() {
 		saveConfigToPath(FabricLoader.getInstance().getConfigDir().resolve("rostvisuals.properties"));
 	}
@@ -1050,8 +1257,7 @@ private static boolean isKeyJustPressed(long window, int keyCode) {
 
 			keyBindingsMap.clear();
 			String mapStr = props.getProperty("keyBindingsMap", "");
-			if (!mapStr.isEmpty()) {
-				for (String item : mapStr.split(";;")) {
+			if (!mapStr.isEmpty()) {				for (String item : mapStr.split(";;")) {
 					String[] kv = item.split("=>", 2);
 					if (kv.length == 2) {
 						keyBindingsMap.put(Integer.parseInt(kv[0]), kv[1]);
@@ -1060,7 +1266,7 @@ private static boolean isKeyJustPressed(long window, int keyCode) {
 			}
 		} catch (Exception ignored) {
 		}
-}
+	}
 
 	public static class PulseStyleScreen extends Screen {
 		private record ModuleCard(String name, String desc, Supplier<String> mode, Supplier<Boolean> enabled, Runnable toggle, Runnable cycle) {}
@@ -1153,143 +1359,6 @@ private static boolean isKeyJustPressed(long window, int keyCode) {
 			if (raw.equals("SWAP:0")) return "Булава+Меч";
 			return raw;
 		}
-
-		private List<ModuleCard> getTabCards(int tab) {
-			List<ModuleCard> list = new ArrayList<>();
-			switch (tab) {
-				case 0 -> { // Visuals
-					list.add(new ModuleCard("China Hat", "3D конус над головой", () -> chinaHatMode == 1 ? "Радуга" : "Тема GUI",
-							() -> chinaHatEnabled, () -> chinaHatEnabled = !chinaHatEnabled, () -> chinaHatMode = (chinaHatMode + 1) % 2));
-
-					list.add(new ModuleCard("Custom Hand", "Вид и размер рук", () -> switch (handsMode) {
-						case 1 -> "Маленькие";
-						case 2 -> "Стиль 1.8";
-						default -> "Компакт PvP";
-					}, () -> handsEnabled, () -> handsEnabled = !handsEnabled, () -> handsMode = (handsMode + 1) % 3));
-
-					list.add(new ModuleCard("Hit Aura", "Вихрь при атаке", () -> switch (hitAuraMode) {
-						case 1 -> "Жёлтый";
-						case 2 -> "Радуга";
-						case 3 -> "Чёрный";
-						default -> "Тема GUI";
-					}, () -> hitAuraEnabled, () -> hitAuraEnabled = !hitAuraEnabled, () -> hitAuraMode = (hitAuraMode + 1) % 4));
-
-					list.add(new ModuleCard("Kill Effect", "6 эффектов убийства", () -> switch (killEffectMode) {
-						case 2 -> "Копьё";
-						case 3 -> "Салют";
-						case 4 -> "Сгорание";
-						case 5 -> "Заморозка";
-						case 6 -> "Сингулярность";
-						default -> "Молот Тора";
-					}, () -> killEffectEnabled, () -> killEffectEnabled = !killEffectEnabled, () -> killEffectMode = (killEffectMode % 6) + 1));
-
-					list.add(new ModuleCard("Totem Effect", "5 стилей тотема", () -> switch (totemEffectMode) {
-						case 1 -> "Душа";
-						case 2 -> "Оковы";
-						case 3 -> "Джокер";
-						case 4 -> "Сбой";
-						default -> "Феникс";
-					}, () -> totemEffectEnabled, () -> totemEffectEnabled = !totemEffectEnabled, () -> totemEffectMode = (totemEffectMode + 1) % 5));
-
-					list.add(new ModuleCard("Fall Damage", "Урон и круг падения", () -> "Индикатор",
-							() -> fallDamageEnabled, () -> fallDamageEnabled = !fallDamageEnabled, null));
-
-					list.add(new ModuleCard("Hit Color", "Вспышка при ударе", () -> "Неон",
-
-
-	public static class PulseStyleScreen extends Screen {
-		
-		private record ModuleCard(String name, String desc, Supplier<String> mode, Supplier<Boolean> enabled, Runnable toggle, Runnable cycle) {}
-		private int topTab = 0; // 0 = Visuals, 1 = HUD, 2 = Utilities, 3 = Themes 3x3, 4 = Binds, 5 = Configs
-		private int page = 0;
-		private boolean searching = false;
-		private String searchQuery = "";
-		private ModuleCard sideSettingsCard = null;
-
-		private int selectedKeyCode = GLFW.GLFW_KEY_V;
-		private int actionType = 0;
-		private String cmdInput = "/home";
-		private int moduleIndex = 0;
-		private int swapIndex = 0;
-		private boolean typingCommand = false;
-		private int draggingHud = 0;
-
-		private String configNameInput = "pvp";
-		private boolean typingConfigName = false;
-
-		private static final List<String> ALL_MODULES = List.of(
-				"Custom Hand", "China Hat", "Hit Aura", "Kill Effect", "Totem Effect",
-				"Fall Damage", "Hit Color", "Particles", "Jump Circles", "Player Trails",
-				"Block Grid", "Chest Aura", "Crosshair", "Render Tweaks",
-				"Watermark", "Target HUD", "Potions", "Keybinds List", "Death Waypoint",
-				"Top HP", "Keystrokes", "Crit Sound", "Full Bright", "Custom Sky",
-				"No Weather", "Auto Sprint", "Auto Fish", "FPS Boost"
-		);
-
-		private static final List<List<String>> KB_LABELS = List.of(
-				List.of("Esc", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"),
-				List.of("~", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "+"),
-				List.of("Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "LBr", "RBr", "BSl"),
-				List.of("Caps", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'"),
-				List.of("Shift", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/"),
-				List.of("Ctrl", "Alt", "Space")
-		);
-
-		private static final List<List<Integer>> KB_CODES = List.of(
-				List.of(GLFW.GLFW_KEY_ESCAPE, GLFW.GLFW_KEY_F1, GLFW.GLFW_KEY_F2, GLFW.GLFW_KEY_F3, GLFW.GLFW_KEY_F4, GLFW.GLFW_KEY_F5, GLFW.GLFW_KEY_F6, GLFW.GLFW_KEY_F7, GLFW.GLFW_KEY_F8, GLFW.GLFW_KEY_F9, GLFW.GLFW_KEY_F10, GLFW.GLFW_KEY_F11, GLFW.GLFW_KEY_F12),
-				List.of(GLFW.GLFW_KEY_GRAVE_ACCENT, GLFW.GLFW_KEY_1, GLFW.GLFW_KEY_2, GLFW.GLFW_KEY_3, GLFW.GLFW_KEY_4, GLFW.GLFW_KEY_5, GLFW.GLFW_KEY_6, GLFW.GLFW_KEY_7, GLFW.GLFW_KEY_8, GLFW.GLFW_KEY_9, GLFW.GLFW_KEY_0, GLFW.GLFW_KEY_MINUS, GLFW.GLFW_KEY_EQUAL),
-				List.of(GLFW.GLFW_KEY_TAB, GLFW.GLFW_KEY_Q, GLFW.GLFW_KEY_W, GLFW.GLFW_KEY_E, GLFW.GLFW_KEY_R, GLFW.GLFW_KEY_T, GLFW.GLFW_KEY_Y, GLFW.GLFW_KEY_U, GLFW.GLFW_KEY_I, GLFW.GLFW_KEY_O, GLFW.GLFW_KEY_P, GLFW.GLFW_KEY_LEFT_BRACKET, GLFW.GLFW_KEY_RIGHT_BRACKET, GLFW.GLFW_KEY_BACKSLASH),
-				List.of(GLFW.GLFW_KEY_CAPS_LOCK, GLFW.GLFW_KEY_A, GLFW.GLFW_KEY_S, GLFW.GLFW_KEY_D, GLFW.GLFW_KEY_F, GLFW.GLFW_KEY_G, GLFW.GLFW_KEY_H, GLFW.GLFW_KEY_J, GLFW.GLFW_KEY_K, GLFW.GLFW_KEY_L, GLFW.GLFW_KEY_SEMICOLON, GLFW.GLFW_KEY_APOSTROPHE),
-				List.of(GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_Z, GLFW.GLFW_KEY_X, GLFW.GLFW_KEY_C, GLFW.GLFW_KEY_V, GLFW.GLFW_KEY_B, GLFW.GLFW_KEY_N, GLFW.GLFW_KEY_M, GLFW.GLFW_KEY_COMMA, GLFW.GLFW_KEY_PERIOD, GLFW.GLFW_KEY_SLASH),
-				List.of(GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_KEY_LEFT_ALT, GLFW.GLFW_KEY_SPACE)
-		);
-
-		public PulseStyleScreen() {
-			super(Text.literal("Rostvisual"));
-			syncEditorFromSelectedKey();
-		}
-
-		private void syncEditorFromSelectedKey() {
-			String existing = keyBindingsMap.get(selectedKeyCode);
-			if (existing == null) {
-				actionType = 0;
-				cmdInput = "/home";
-			} else if (existing.startsWith("CMD:")) {
-				actionType = 0;
-				cmdInput = existing.substring(4);
-			} else if (existing.startsWith("MOD:")) {
-				actionType = 1;
-				String modName = existing.substring(4);
-				for (int i = 0; i < ALL_MODULES.size(); i++) {
-					if (ALL_MODULES.get(i).equals(modName)) {
-						moduleIndex = i;
-						break;
-					}
-				}
-			} else if (existing.startsWith("SWAP:")) {
-				actionType = 2;
-				swapIndex = existing.equals("SWAP:1") ? 1 : 0;
-			}
-		}
-
-		private String getSelectedKeyLabel() {
-			for (int r = 0; r < KB_CODES.size(); r++) {
-				for (int c = 0; c < KB_CODES.get(r).size(); c++) {
-					if (KB_CODES.get(r).get(c) == selectedKeyCode) return KB_LABELS.get(r).get(c);
-				}
-			}
-			return "V";
-		}
-
-		private String formatActionHuman(String raw) {
-			if (raw == null || raw.isEmpty()) return "Пусто";
-			if (raw.startsWith("CMD:")) return raw.substring(4);
-			if (raw.startsWith("MOD:")) return raw.substring(4);
-			if (raw.equals("SWAP:1")) return "Копьё+Рука";
-			if (raw.equals("SWAP:0")) return "Булава+Меч";
-			return raw;
-		}
-
 		private List<ModuleCard> getTabCards(int tab) {
 			List<ModuleCard> list = new ArrayList<>();
 			switch (tab) {
@@ -1297,7 +1366,7 @@ private static boolean isKeyJustPressed(long window, int keyCode) {
 					list.add(new ModuleCard("China Hat", "3D конус над головой", () -> chinaHatMode == 1 ? "Радуга" : "Тема GUI",
 							() -> chinaHatEnabled, () -> chinaHatEnabled = !chinaHatEnabled, () -> chinaHatMode = (chinaHatMode + 1) % 2));
 
-					list.add(new ModuleCard("Custom Hand", "Положение и размер рук", () -> switch (handsMode) {
+					list.add(new ModuleCard("Custom Hand", "Вид и размер рук", () -> switch (handsMode) {
 						case 1 -> "Маленькие";
 						case 2 -> "Стиль 1.8";
 						default -> "Компакт PvP";
@@ -1396,3 +1465,751 @@ private static boolean isKeyJustPressed(long window, int keyCode) {
 					}, () -> customSkyEnabled, () -> customSkyEnabled = !customSkyEnabled, () -> skyMode = (skyMode % 3) + 1));
 
 					list.add(new ModuleCard("No Weather", "Убрать дождь и снег", () -> "Чисто",
+							() -> noWeatherEnabled, () -> noWeatherEnabled = !noWeatherEnabled, null));
+
+					list.add(new ModuleCard("Auto Sprint", "Автоматический бег", () -> "Вперёд",
+							() -> autoSprintEnabled, () -> autoSprintEnabled = !autoSprintEnabled, null));
+
+					list.add(new ModuleCard("Auto Fish", "Авто-рыбалка", () -> "Удочка",
+							() -> autoFishEnabled, () -> autoFishEnabled = !autoFishEnabled, null));
+
+					list.add(new ModuleCard("FPS Boost", "Отключает облака", () -> "+FPS",
+							() -> fpsBoostEnabled, () -> fpsBoostEnabled = !fpsBoostEnabled, null));
+				}
+			}
+			return list;
+		}
+
+		private List<ModuleCard> getVisibleCards() {
+			if (searchQuery.isEmpty()) return getTabCards(topTab);
+			List<ModuleCard> res = new ArrayList<>();
+			String q = searchQuery.toLowerCase(Locale.ROOT);
+			for (int t : List.of(0, 1, 2)) {
+				for (ModuleCard card : getTabCards(t)) {
+					if (card.name.toLowerCase(Locale.ROOT).contains(q) || card.desc.toLowerCase(Locale.ROOT).contains(q)) {
+						res.add(card);
+					}
+				}
+			}
+			return res;
+		}
+
+		@Override
+		public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+			context.fill(0, 0, this.width, this.height, 0x3808080D);
+		}
+
+		@Override
+		public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+			this.renderBackground(context, mouseX, mouseY, delta);
+
+			int winW = Math.min(430, this.width - 20);
+			int winH = Math.min(232, this.height - 44);
+			int wx = (this.width - winW) / 2 - (sideSettingsCard != null ? 55 : 0);
+			if (wx < 8) wx = 8;
+			int wy = (this.height - winH) / 2 - 12;
+			int accent = getAccentColor();
+
+			if (draggingHud != 0) {
+				context.fill(this.width / 2, 0, this.width / 2 + 1, this.height, (accent & 0x00FFFFFF) | 0x88000000);
+				context.fill(0, this.height / 2, this.width, this.height / 2 + 1, (accent & 0x00FFFFFF) | 0x55000000);
+			}
+
+			if (targetHudEnabled && currentTarget == null) {
+				int dx = thudX;
+				int dy = (thudY >= 0) ? thudY : (this.height - 80);
+				drawRoundedRect(context, dx - 1, dy - 1, 138, 44, 11, (accent & 0x00FFFFFF) | 0x88000000);
+				drawRoundedRect(context, dx, dy, 136, 42, 10, 0xE6111116);
+				drawRoundedRect(context, dx + 6, dy + 5, 20, 20, 6, getAccentSoftColor());
+				context.drawText(this.textRenderer, "Target HUD", dx + 32, dy + 6, 0xFFFFFFFF, false);
+				context.drawText(this.textRenderer, "20hp", dx + 104, dy + 6, getSecondaryTextColor(), false);
+				drawRoundedRect(context, dx + 32, dy + 18, 95, 4, 2, accent);
+			}
+
+			drawRoundedRect(context, wx - 1, wy - 1, winW + 2, winH + 2, 12, (accent & 0x00FFFFFF) | 0x88000000);
+			drawRoundedRect(context, wx, wy, winW, winH, 11, glassBlur ? 0xDC111116 : 0xF5111116);
+
+			List<String> tabs = List.of("Visuals", "HUD", "Utilities", "Themes", "Binds", "Configs");
+			int tx = wx + 14;
+			int ty = wy + 11;
+			for (int i = 0; i < tabs.size(); i++) {
+				String label = tabs.get(i);
+				int tw = this.textRenderer.getWidth(label);
+				boolean active = (topTab == i && !searching);
+				context.drawText(this.textRenderer, label, tx, ty, active ? 0xFFFFFFFF : 0xFF7E7D8B, false);
+				if (active) {
+					drawRoundedRect(context, tx, ty + 11, tw, 2, 1, accent);
+				}
+				tx += tw + 12;
+			}
+
+			int searchX = wx + winW - 22;
+			context.drawText(this.textRenderer, "⌕", searchX, ty - 1, searching ? accent : 0xFF9B9AA8, false);
+
+			if (searching) {
+				drawRoundedRect(context, wx + 12, wy + 27, winW - 24, 18, 5, 0xE61B1A24);
+				String sTxt = searchQuery.isEmpty() ? "Поиск модуля..." : searchQuery + "_";
+				context.drawText(this.textRenderer, sTxt, wx + 18, wy + 32, searchQuery.isEmpty() ? 0xFF6B6A7B : 0xFFFFFFFF, false);
+			}
+
+			if (topTab == 3 && !searching) {
+				renderThemesGridTab(context, wx + 12, wy + 30, winW - 24, winH - 38, accent);
+			} else if (topTab == 4 && !searching) {
+				renderKeyboardBindsTab(context, wx + 12, wy + 30, winW - 24, winH - 38, accent);
+			} else if (topTab == 5 && !searching) {
+				renderConfigsTab(context, wx + 12, wy + 30, winW - 24, winH - 38, accent);
+			} else {
+				List<ModuleCard> cards = getVisibleCards();
+				int perPage = 10;
+				int maxPage = Math.max(0, (cards.size() - 1) / perPage);
+				if (page > maxPage) page = maxPage;
+
+				int startIdx = page * perPage;
+				int startY = searching ? (wy + 50) : (wy + 32);
+				int gapX = 10;
+				int gapY = 6;
+				int rowW = (winW - 24 - gapX) / 2;
+				int rowH = 29;
+
+				for (int i = 0; i < perPage && (startIdx + i) < cards.size(); i++) {
+					ModuleCard c = cards.get(startIdx + i);
+					int col = i % 2;
+					int row = i / 2;
+					int cx = wx + 12 + col * (rowW + gapX);
+					int cy = startY + row * (rowH + gapY);
+					if (cy + rowH > wy + winH - 14) break;
+
+					boolean on = c.enabled().get();
+					drawRoundedRect(context, cx, cy, rowW, rowH, 6, on ? 0xE61B1A24 : 0xCC17161F);
+					if (on) {
+						drawRoundedRect(context, cx + 1, cy + 5, 2, rowH - 10, 1, accent);
+					}
+
+					drawRoundedRect(context, cx + 8, cy + 11, 6, 6, 3, on ? accent : 0xFF3A3948);
+					context.drawText(this.textRenderer, c.name(), cx + 19, cy + 10, on ? 0xFFFFFFFF : 0xFF9A99A8, false);
+
+					String modeTxt = c.mode().get();
+					int rightPad = cx + rowW - 8;
+					if (c.cycle() != null) {
+						context.drawText(this.textRenderer, "⚙", rightPad - 8, cy + 10, on ? accent : 0xFF7B7A8B, false);
+						rightPad -= 14;
+					}
+					if (!modeTxt.isEmpty()) {
+						int mw = this.textRenderer.getWidth(modeTxt);
+						context.drawText(this.textRenderer, modeTxt, rightPad - mw, cy + 10, on ? getSecondaryTextColor() : 0xFF5D5C6D, false);
+					}
+				}
+
+				if (maxPage > 0) {
+					int dotsW = (maxPage + 1) * 12;
+					int dx = wx + (winW - dotsW) / 2;
+					int dy = wy + winH - 10;
+					for (int p = 0; p <= maxPage; p++) {
+						drawRoundedRect(context, dx + p * 12, dy, p == page ? 8 : 5, 5, 2, p == page ? accent : 0xFF4A4958);
+					}
+				}
+			}
+
+			if (sideSettingsCard != null) {
+				int swPanel = 148;
+				int sxPanel = wx + winW + 8;
+				if (sxPanel + swPanel > this.width - 4) sxPanel = this.width - swPanel - 4;
+				int syPanel = wy;
+
+				drawRoundedRect(context, sxPanel - 1, syPanel - 1, swPanel + 2, 118, 11, accent);
+				drawRoundedRect(context, sxPanel, syPanel, swPanel, 116, 10, 0xF213121A);
+
+				context.drawText(this.textRenderer, sideSettingsCard.name(), sxPanel + 10, syPanel + 10, 0xFFFFFFFF, false);
+				context.drawText(this.textRenderer, "✕", sxPanel + swPanel - 16, syPanel + 10, 0xFF9B9AA8, false);
+				context.drawText(this.textRenderer, sideSettingsCard.desc(), sxPanel + 10, syPanel + 24, 0xFF7E7D8B, false);
+
+				boolean isOn = sideSettingsCard.enabled().get();
+				drawRoundedRect(context, sxPanel + 10, syPanel + 42, swPanel - 20, 24, 6, isOn ? accent : 0xFF23222F);
+				context.drawText(this.textRenderer, isOn ? "Статус: ВКЛЮЧЁН" : "Статус: ВЫКЛЮЧЕН", sxPanel + 16, syPanel + 50, 0xFFFFFFFF, false);
+
+				if (sideSettingsCard.cycle() != null) {
+					drawRoundedRect(context, sxPanel + 10, syPanel + 74, swPanel - 20, 26, 6, 0xFF1F1E2A);
+					context.drawText(this.textRenderer, "Режим: " + sideSettingsCard.mode().get(), sxPanel + 16, syPanel + 83, getSecondaryTextColor(), false);
+				}
+			}
+
+			int dockW = 204;
+			int dockH = 26;
+			int dockX = wx + (winW - dockW) / 2;
+			int dockY = wy + winH + 7;
+			drawRoundedRect(context, dockX - 1, dockY - 1, dockW + 2, dockH + 2, 9, (accent & 0x00FFFFFF) | 0x66000000);
+			drawRoundedRect(context, dockX, dockY, dockW, dockH, 8, 0xE6111116);
+
+			List<String> dockIcons = List.of("✦", "▣", "☀", "◈", "⌨", "💾");
+			for (int i = 0; i < dockIcons.size(); i++) {
+				int ix = dockX + 8 + i * 32;
+				int iy = dockY + 4;
+				boolean act = (topTab == i);
+				if (act) {
+					drawRoundedRect(context, ix, iy, 26, 18, 5, getAccentSoftColor());
+				}
+				context.drawText(this.textRenderer, dockIcons.get(i), ix + 9, iy + 5, act ? accent : 0xFF8B8A99, false);
+			}
+		}
+
+		private void renderThemesGridTab(DrawContext ctx, int x, int y, int w, int h, int accent) {
+			List<String> names = List.of("Лаванда", "Океан", "Изумруд", "Янтарь", "Неон", "Рубин", "Сакура", "Космос", "Лёд");
+			List<Integer> colors = List.of(0xFF8B5CF6, 0xFF00D4FF, 0xFF22C55E, 0xFFFACC15, 0xFF10B981, 0xFFF43F5E, 0xFFEC4899, 0xFF6366F1, 0xFFE2E8F0);
+
+			int gap = 8;
+			int cw = (w - gap * 2) / 3;
+			int ch = (h - 28 - gap * 2) / 3;
+
+			for (int i = 0; i < 9; i++) {
+				int col = i % 3;
+				int row = i / 3;
+				int cx = x + col * (cw + gap);
+				int cy = y + row * (ch + gap);
+				int cMain = colors.get(i);
+				boolean sel = (hudTheme == i);
+
+				drawRoundedRect(ctx, cx - 1, cy - 1, cw + 2, ch + 2, 7, sel ? cMain : 0x22FFFFFF);
+				drawRoundedRect(ctx, cx, cy, cw, ch, 6, 0xE6181721);
+
+				ctx.drawText(this.textRenderer, names.get(i), cx + 8, cy + 6, sel ? 0xFFFFFFFF : 0xFFB0AFBE, false);
+
+				for (int d = 0; d < 4; d++) {
+					int dotCol = (d == 0) ? cMain : (d == 1 ? ((cMain & 0x00FFFFFF) | 0xAA000000) : (d == 2 ? 0xFF282736 : 0xFFFFFFFF));
+					drawRoundedRect(ctx, cx + 8 + d * 13, cy + ch - 13, 8, 8, 4, dotCol);
+				}
+			}
+
+			int by = y + h - 22;
+			drawRoundedRect(ctx, x, by, w / 2 - 4, 20, 6, glassBlur ? accent : 0xFF22212E);
+			ctx.drawText(this.textRenderer, "Прозрачность стекла: " + (glassBlur ? "ВКЛ" : "ВЫКЛ"), x + 8, by + 6, 0xFFFFFFFF, false);
+
+			drawRoundedRect(ctx, x + w / 2 + 4, by, w / 2 - 4, 20, 6, 0xFF22212E);
+			ctx.drawText(this.textRenderer, "Сбросить позиции HUD", x + w / 2 + 12, by + 6, getSecondaryTextColor(), false);
+		}
+		private void renderConfigsTab(DrawContext ctx, int x, int y, int w, int h, int accent) {
+			drawRoundedRect(ctx, x, y, w, h, 8, 0xCC181721);
+			ctx.drawText(this.textRenderer, "Профили настроек (Configs)", x + 12, y + 10, 0xFFFFFFFF, false);
+
+			int inputY = y + 26;
+			int inputW = w - 92;
+			drawRoundedRect(ctx, x + 12, inputY, inputW, 22, 6, 0xFF121117);
+			String dispCfg = typingConfigName ? (configNameInput + "_") : configNameInput;
+			ctx.drawText(this.textRenderer, "Имя профиля: " + dispCfg, x + 18, inputY + 7, typingConfigName ? 0xFFFFFFFF : getSecondaryTextColor(), false);
+
+			drawRoundedRect(ctx, x + w - 74, inputY, 62, 22, 6, accent);
+			ctx.drawText(this.textRenderer, "+ Создать", x + w - 67, inputY + 7, 0xFFFFFFFF, false);
+
+			List<String> profiles = listConfigProfiles();
+			int py = y + 58;
+			if (profiles.isEmpty()) {
+				ctx.drawText(this.textRenderer, "Пока нет сохранённых конфигов. Нажми на поле выше и создай!", x + 12, py + 6, 0xFF7E7D8B, false);
+			} else {
+				for (int i = 0; i < Math.min(4, profiles.size()); i++) {
+					String prof = profiles.get(i);
+					int ry = py + i * 30;
+					drawRoundedRect(ctx, x + 12, ry, w - 24, 25, 6, 0xFF201F2B);
+					ctx.drawText(this.textRenderer, prof, x + 20, ry + 8, 0xFFFFFFFF, false);
+
+					drawRoundedRect(ctx, x + w - 126, ry + 3, 56, 19, 4, accent);
+					ctx.drawText(this.textRenderer, "Загрузить", x + w - 121, ry + 8, 0xFFFFFFFF, false);
+
+					drawRoundedRect(ctx, x + w - 64, ry + 3, 46, 19, 4, 0xFF2E222B);
+					ctx.drawText(this.textRenderer, "Удалить", x + w - 60, ry + 8, 0xFFFF6B8B, false);
+				}
+			}
+		}
+
+		private void renderKeyboardBindsTab(DrawContext ctx, int x, int y, int w, int h, int accent) {
+			drawRoundedRect(ctx, x, y, w, 108, 7, 0xCC181721);
+
+			int keyGap = 3;
+			int keyH = 14;
+
+			for (int r = 0; r < KB_LABELS.size(); r++) {
+				int cols = KB_LABELS.get(r).size();
+				int ky = y + 6 + r * (keyH + 3);
+				int rowInnerW = w - 8;
+
+				if (r == 5) {
+					List<Integer> widths = List.of(42, 42, rowInnerW - 90);
+					int curX = x + 4;
+					for (int c = 0; c < 3; c++) {
+						int kw = widths.get(c);
+						drawSingleKey(ctx, curX, ky, kw, keyH, KB_LABELS.get(r).get(c), KB_CODES.get(r).get(c), accent);
+						curX += kw + keyGap;
+					}
+				} else {
+					int kw = (rowInnerW - keyGap * (cols - 1)) / cols;
+					int totalW = kw * cols + keyGap * (cols - 1);
+					int startX = x + (w - totalW) / 2;
+					for (int c = 0; c < cols; c++) {
+						int kx = startX + c * (kw + keyGap);
+						drawSingleKey(ctx, kx, ky, kw, keyH, KB_LABELS.get(r).get(c), KB_CODES.get(r).get(c), accent);
+					}
+				}
+			}
+
+			int py = y + 114;
+			int ph = h - 114;
+			drawRoundedRect(ctx, x, py, w, ph, 7, 0xCC181721);
+
+			String keyTitle = "Клавиша " + getSelectedKeyLabel() + " -> " + formatActionHuman(keyBindingsMap.get(selectedKeyCode));
+			ctx.drawText(this.textRenderer, keyTitle, x + 8, py + 6, 0xFFFFFFFF, false);
+
+			List<String> types = List.of("Команда", "Модуль", "Свап");
+			int tx = x + 8;
+			int ty = py + 19;
+			for (int i = 0; i < types.size(); i++) {
+				int tw = this.textRenderer.getWidth(types.get(i)) + 10;
+				boolean active = (actionType == i);
+				drawRoundedRect(ctx, tx, ty, tw, 15, 4, active ? accent : 0xFF242330);
+				ctx.drawText(this.textRenderer, types.get(i), tx + 5, ty + 4, active ? 0xFFFFFFFF : 0xFF9D9CAC, false);
+				tx += tw + 5;
+			}
+
+			int valY = py + 38;
+			int valW = w - 84;
+			drawRoundedRect(ctx, x + 8, valY, valW, 18, 4, 0xFF121117);
+
+			if (actionType == 0) {
+				String disp = typingCommand ? (cmdInput + "_") : cmdInput;
+				ctx.drawText(this.textRenderer, disp, x + 12, valY + 5, typingCommand ? 0xFFFFFFFF : getSecondaryTextColor(), false);
+			} else if (actionType == 1) {
+				ctx.drawText(this.textRenderer, ALL_MODULES.get(moduleIndex), x + 12, valY + 5, getSecondaryTextColor(), false);
+			} else {
+				String swapName = (swapIndex == 1) ? "Копьё+Рука" : "Булава+Меч";
+				ctx.drawText(this.textRenderer, swapName, x + 12, valY + 5, getSecondaryTextColor(), false);
+			}
+
+			int saveX = x + w - 72;
+			drawRoundedRect(ctx, saveX, valY, 36, 18, 4, accent);
+			ctx.drawText(this.textRenderer, "Ок", saveX + 12, valY + 5, 0xFFFFFFFF, false);
+
+			int delX = x + w - 32;
+			drawRoundedRect(ctx, delX, valY, 24, 18, 4, 0xFF2B2A36);
+			ctx.drawText(this.textRenderer, "Х", delX + 9, valY + 5, 0xFFFF6B8B, false);
+		}
+
+		private void drawSingleKey(DrawContext ctx, int kx, int ky, int kw, int kh, String lbl, int code, int accent) {
+			boolean selected = (code == selectedKeyCode);
+			boolean hasBind = keyBindingsMap.containsKey(code);
+			int bg = selected ? accent : (hasBind ? 0xFF2B283A : 0xFF22212D);
+			drawRoundedRect(ctx, kx, ky, kw, kh, 3, bg);
+
+			if (hasBind && !selected) {
+				ctx.fill(kx + 2, ky + kh - 2, kx + kw - 2, ky + kh - 1, accent);
+			}
+			int lw = this.textRenderer.getWidth(lbl);
+			ctx.drawText(this.textRenderer, lbl, kx + (kw - lw) / 2, ky + 3,
+					selected ? 0xFFFFFFFF : (hasBind ? getSecondaryTextColor() : 0xFFB0AFBE), false);
+		}
+
+		@Override
+		public boolean mouseClicked(Click click, boolean doubled) {
+			double mouseX = click.x();
+			double mouseY = click.y();
+
+			int winW = Math.min(430, this.width - 20);
+			int winH = Math.min(232, this.height - 44);
+			int wx = (this.width - winW) / 2 - (sideSettingsCard != null ? 55 : 0);
+			if (wx < 8) wx = 8;
+			int wy = (this.height - winH) / 2 - 12;
+
+			if (sideSettingsCard != null) {
+				int swPanel = 148;
+				int sxPanel = wx + winW + 8;
+				if (sxPanel + swPanel > this.width - 4) sxPanel = this.width - swPanel - 4;
+				int syPanel = wy;
+				if (mouseX >= sxPanel && mouseX <= sxPanel + swPanel && mouseY >= syPanel && mouseY <= syPanel + 116) {
+					if (mouseX >= sxPanel + swPanel - 22 && mouseY <= syPanel + 22) {
+						sideSettingsCard = null;
+					} else if (mouseY >= syPanel + 42 && mouseY <= syPanel + 66) {
+						sideSettingsCard.toggle().run();
+						saveConfig();
+					} else if (sideSettingsCard.cycle() != null && mouseY >= syPanel + 74 && mouseY <= syPanel + 100) {
+						sideSettingsCard.cycle().run();
+						saveConfig();
+					}
+					return true;
+				}
+			}
+
+			int dockW = 204;
+			int dockH = 26;
+			int dockX = wx + (winW - dockW) / 2;
+			int dockY = wy + winH + 7;
+			if (mouseX >= dockX && mouseX <= dockX + dockW && mouseY >= dockY && mouseY <= dockY + dockH) {
+				for (int i = 0; i < 6; i++) {
+					int ix = dockX + 8 + i * 32;
+					if (mouseX >= ix && mouseX <= ix + 26) {
+						topTab = i;
+						page = 0;
+						searching = false;
+						typingConfigName = false;
+						sideSettingsCard = null;
+						searchQuery = "";
+						if (topTab == 4) syncEditorFromSelectedKey();
+						return true;
+					}
+				}
+				return true;
+			}
+
+			if (mouseX < wx || mouseX > wx + winW || mouseY < wy || mouseY > wy + winH) {
+				int curWmX = (wmX >= 0) ? wmX : (this.width - 240);
+				if (watermarkEnabled && mouseX >= curWmX - 10 && mouseX <= curWmX + 245 && mouseY >= wmY - 6 && mouseY <= wmY + 26) {
+					draggingHud = 1;
+					return true;
+				}
+				int curPotX = (potX >= 0) ? potX : (this.width - 135);
+				int curPotY = (potY >= 0) ? potY : (this.height - 95);
+				if (potionHudEnabled && mouseX >= curPotX - 10 && mouseX <= curPotX + 135 && mouseY >= curPotY - 6 && mouseY <= curPotY + 95) {
+					draggingHud = 2;
+					return true;
+				}
+				int curThudY = (thudY >= 0) ? thudY : (this.height - 85);
+				if (targetHudEnabled && mouseX >= thudX - 10 && mouseX <= thudX + 145 && mouseY >= curThudY - 6 && mouseY <= curThudY + 50) {
+					draggingHud = 3;
+					return true;
+				}
+				if (keybindsHudEnabled && mouseX >= kbX - 10 && mouseX <= kbX + 118 && mouseY >= kbY - 6 && mouseY <= kbY + 85) {
+					draggingHud = 4;
+					return true;
+				}
+				this.close();
+				return true;
+			}
+
+			List<String> tabs = List.of("Visuals", "HUD", "Utilities", "Themes", "Binds", "Configs");
+			int tx = wx + 14;
+			int ty = wy + 11;
+			for (int i = 0; i < tabs.size(); i++) {
+				int tw = this.textRenderer.getWidth(tabs.get(i));
+				if (mouseX >= tx - 4 && mouseX <= tx + tw + 4 && mouseY >= ty - 4 && mouseY <= ty + 15) {
+					topTab = i;
+					page = 0;
+					searching = false;
+					typingConfigName = false;
+					sideSettingsCard = null;
+					searchQuery = "";
+					if (topTab == 4) syncEditorFromSelectedKey();
+					return true;
+				}
+				tx += tw + 12;
+			}
+
+			int searchX = wx + winW - 22;
+			if (mouseX >= searchX - 5 && mouseX <= searchX + 14 && mouseY >= ty - 5 && mouseY <= ty + 15) {
+				searching = !searching;
+				if (!searching) searchQuery = "";
+				page = 0;
+				return true;
+			}
+
+			if (topTab == 3 && !searching) {
+				int gx = wx + 12;
+				int gy = wy + 30;
+				int gw = winW - 24;
+				int gh = winH - 38;
+				int gap = 8;
+				int cw = (gw - gap * 2) / 3;
+				int ch = (gh - 28 - gap * 2) / 3;
+				for (int i = 0; i < 9; i++) {
+					int col = i % 3;
+					int row = i / 3;
+					int cx = gx + col * (cw + gap);
+					int cy = gy + row * (ch + gap);
+					if (mouseX >= cx && mouseX <= cx + cw && mouseY >= cy && mouseY <= cy + ch) {
+						hudTheme = i;
+						saveConfig();
+						return true;
+					}
+				}
+				int by = gy + gh - 22;
+				if (mouseY >= by && mouseY <= by + 20) {
+					if (mouseX < gx + gw / 2) {
+						glassBlur = !glassBlur;
+					} else {
+						wmX = -1;
+						wmY = 26;
+						thudX = 12;
+						thudY = -1;
+						potX = -1;
+						potY = -1;
+						kbX = 10;
+						kbY = 28;
+					}
+					saveConfig();
+					return true;
+				}
+				return true;
+			}
+
+			if (topTab == 5 && !searching) {
+				int gx = wx + 12;
+				int gy = wy + 30;
+				int gw = winW - 24;
+				int inputY = gy + 26;
+				int inputW = gw - 92;
+				if (mouseX >= gx + 12 && mouseX <= gx + 12 + inputW && mouseY >= inputY && mouseY <= inputY + 22) {
+					typingConfigName = true;
+					return true;
+				}
+				if (mouseX >= gx + gw - 74 && mouseX <= gx + gw - 12 && mouseY >= inputY && mouseY <= inputY + 22) {
+					typingConfigName = false;
+					saveConfigProfile(configNameInput);
+					return true;
+				}
+				List<String> profiles = listConfigProfiles();
+				int py = gy + 58;
+				for (int i = 0; i < Math.min(4, profiles.size()); i++) {
+					int ry = py + i * 30;
+					if (mouseY >= ry && mouseY <= ry + 25) {
+						String prof = profiles.get(i);
+						if (mouseX >= gx + gw - 64) {
+							deleteConfigProfile(prof);
+						} else if (mouseX >= gx + gw - 126) {
+							loadConfigProfile(prof);
+						}
+						return true;
+					}
+				}
+				return true;
+			}
+
+			if (topTab == 4 && !searching) {
+				return handleKeyboardTabClick(mouseX, mouseY, wx + 12, wy + 30, winW - 24, winH - 38);
+			}
+
+			List<ModuleCard> cards = getVisibleCards();
+			int perPage = 10;
+			int maxPage = Math.max(0, (cards.size() - 1) / perPage);
+			if (maxPage > 0 && mouseY >= wy + winH - 15) {
+				page = (page + 1) % (maxPage + 1);
+				return true;
+			}
+
+			int startIdx = page * perPage;
+			int startY = searching ? (wy + 50) : (wy + 32);
+			int gapX = 10;
+			int gapY = 6;
+			int rowW = (winW - 24 - gapX) / 2;
+			int rowH = 29;
+
+			for (int i = 0; i < perPage && (startIdx + i) < cards.size(); i++) {
+				ModuleCard c = cards.get(startIdx + i);
+				int col = i % 2;
+				int row = i / 2;
+				int cx = wx + 12 + col * (rowW + gapX);
+				int cy = startY + row * (rowH + gapY);
+
+				if (mouseX >= cx && mouseX <= cx + rowW && mouseY >= cy && mouseY <= cy + rowH) {
+					if (mouseX >= cx + rowW - 26) {
+						sideSettingsCard = c;
+					} else {
+						c.toggle().run();
+						saveConfig();
+					}
+					return true;
+				}
+			}
+
+			return super.mouseClicked(click, doubled);
+		}
+		@Override
+		public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+			List<ModuleCard> cards = getVisibleCards();
+			int maxPage = Math.max(0, (cards.size() - 1) / 10);
+			if (maxPage > 0) {
+				if (verticalAmount < 0) page = (page + 1) % (maxPage + 1);
+				else if (verticalAmount > 0) page = (page + maxPage) % (maxPage + 1);
+				return true;
+			}
+			return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+		}
+
+		@Override
+		public boolean mouseDragged(Click click, double offsetX, double offsetY) {
+			if (draggingHud == 1) {
+				int nx = MathHelper.clamp((int) click.x() - 70, 2, this.width - 150);
+				if (Math.abs((nx + 75) - this.width / 2) < 8) nx = this.width / 2 - 75;
+				wmX = nx;
+				wmY = MathHelper.clamp((int) click.y() - 8, 2, this.height - 20);
+				return true;
+			} else if (draggingHud == 2) {
+				potX = MathHelper.clamp((int) click.x() - 50, 2, this.width - 124);
+				potY = MathHelper.clamp((int) click.y() - 10, 2, this.height - 40);
+				return true;
+			} else if (draggingHud == 3) {
+				int nx = MathHelper.clamp((int) click.x() - 68, 2, this.width - 138);
+				if (Math.abs((nx + 68) - this.width / 2) < 8) nx = this.width / 2 - 68;
+				thudX = nx;
+				thudY = MathHelper.clamp((int) click.y() - 20, 2, this.height - 44);
+				return true;
+			} else if (draggingHud == 4) {
+				kbX = MathHelper.clamp((int) click.x() - 40, 2, this.width - 110);
+				kbY = MathHelper.clamp((int) click.y() - 10, 2, this.height - 40);
+				return true;
+			}
+			return super.mouseDragged(click, offsetX, offsetY);
+		}
+
+		@Override
+		public boolean mouseReleased(Click click) {
+			if (draggingHud != 0) {
+				draggingHud = 0;
+				saveConfig();
+				return true;
+			}
+			return super.mouseReleased(click);
+		}
+
+		private boolean handleKeyboardTabClick(double mouseX, double mouseY, int x, int y, int w, int h) {
+			int keyGap = 3;
+			int keyH = 14;
+
+			for (int r = 0; r < KB_LABELS.size(); r++) {
+				int cols = KB_LABELS.get(r).size();
+				int ky = y + 6 + r * (keyH + 3);
+				int rowInnerW = w - 8;
+
+				if (r == 5) {
+					List<Integer> widths = List.of(42, 42, rowInnerW - 90);
+					int curX = x + 4;
+					for (int c = 0; c < 3; c++) {
+						int kw = widths.get(c);
+						if (mouseX >= curX && mouseX <= curX + kw && mouseY >= ky && mouseY <= ky + keyH) {
+							selectedKeyCode = KB_CODES.get(r).get(c);
+							typingCommand = false;
+							syncEditorFromSelectedKey();
+							return true;
+						}
+						curX += kw + keyGap;
+					}
+				} else {
+					int kw = (rowInnerW - keyGap * (cols - 1)) / cols;
+					int totalW = kw * cols + keyGap * (cols - 1);
+					int startX = x + (w - totalW) / 2;
+					for (int c = 0; c < cols; c++) {
+						int kx = startX + c * (kw + keyGap);
+						if (mouseX >= kx && mouseX <= kx + kw && mouseY >= ky && mouseY <= ky + keyH) {
+							selectedKeyCode = KB_CODES.get(r).get(c);
+							typingCommand = false;
+							syncEditorFromSelectedKey();
+							return true;
+						}
+					}
+				}
+			}
+
+			int py = y + 114;
+			List<String> types = List.of("Команда", "Модуль", "Свап");
+			int tx = x + 8;
+			int ty = py + 19;
+			for (int i = 0; i < types.size(); i++) {
+				int tw = this.textRenderer.getWidth(types.get(i)) + 10;
+				if (mouseX >= tx && mouseX <= tx + tw && mouseY >= ty && mouseY <= ty + 15) {
+					actionType = i;
+					typingCommand = (i == 0);
+					return true;
+				}
+				tx += tw + 5;
+			}
+
+			int valY = py + 38;
+			int valW = w - 84;
+			if (mouseX >= x + 8 && mouseX <= x + 8 + valW && mouseY >= valY && mouseY <= valY + 18) {
+				if (actionType == 0) typingCommand = !typingCommand;
+				else if (actionType == 1) moduleIndex = (moduleIndex + 1) % ALL_MODULES.size();
+				else swapIndex = (swapIndex + 1) % 2;
+				return true;
+			}
+
+			int saveX = x + w - 72;
+			if (mouseX >= saveX && mouseX <= saveX + 36 && mouseY >= valY && mouseY <= valY + 18) {
+				typingCommand = false;
+				if (actionType == 0) {
+					if (!cmdInput.isBlank()) keyBindingsMap.put(selectedKeyCode, "CMD:" + cmdInput.trim());
+				} else if (actionType == 1) {
+					keyBindingsMap.put(selectedKeyCode, "MOD:" + ALL_MODULES.get(moduleIndex));
+				} else {
+					keyBindingsMap.put(selectedKeyCode, "SWAP:" + swapIndex);
+				}
+				saveConfig();
+				return true;
+			}
+
+			int delX = x + w - 32;
+			if (mouseX >= delX && mouseX <= delX + 24 && mouseY >= valY && mouseY <= valY + 18) {
+				typingCommand = false;
+				keyBindingsMap.remove(selectedKeyCode);
+				saveConfig();
+				return true;
+			}
+
+			return true;
+		}
+
+		@Override
+		public boolean charTyped(net.minecraft.client.input.CharInput input) {
+			String s = input.asString();
+			if (s.isEmpty()) return super.charTyped(input);
+
+			if (topTab == 5 && typingConfigName) {
+				if (configNameInput.length() < 12) configNameInput += s;
+				return true;
+			}
+			if (topTab == 4 && typingCommand) {
+				if (cmdInput.length() < 32) cmdInput += s;
+				return true;
+			}
+			if (searching && searchQuery.length() < 16) {
+				searchQuery += s;
+				page = 0;
+				return true;
+			}
+			return super.charTyped(input);
+		}
+
+		@Override
+		public boolean keyPressed(net.minecraft.client.input.KeyInput input) {
+			int key = input.key();
+			if (topTab == 5 && typingConfigName) {
+				if (key == GLFW.GLFW_KEY_BACKSPACE && !configNameInput.isEmpty()) {
+					configNameInput = configNameInput.substring(0, configNameInput.length() - 1);
+					return true;
+				}
+				if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_ESCAPE) {
+					typingConfigName = false;
+					saveConfigProfile(configNameInput);
+					return true;
+				}
+			}
+			if (topTab == 4 && typingCommand) {
+				if (key == GLFW.GLFW_KEY_BACKSPACE && !cmdInput.isEmpty()) {
+					cmdInput = cmdInput.substring(0, cmdInput.length() - 1);
+					return true;
+				}
+				if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_ESCAPE) {
+					typingCommand = false;
+					if (!cmdInput.isBlank()) {
+						keyBindingsMap.put(selectedKeyCode, "CMD:" + cmdInput.trim());
+						saveConfig();
+					}
+					return true;
+				}
+			}
+			if (searching && key == GLFW.GLFW_KEY_BACKSPACE && !searchQuery.isEmpty()) {
+				searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
+				page = 0;
+				return true;
+			}
+			return super.keyPressed(input);
+		}
+
+		@Override
+		public boolean shouldPause() {
+			return false;
+		}
+	}
+}
