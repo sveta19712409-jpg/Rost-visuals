@@ -203,7 +203,7 @@ public class RostVisualsClient implements ClientModInitializer {
 			if (context.matrices() == null || context.consumers() == null) return;
 
 			MatrixStack matrices = context.matrices();
-			Vec3d cam = client.gameRenderer.getCamera().getPos();
+			Vec3d cam = client.gameRenderer.getCamera().getCameraPos();
 					
 			float tickDelta = client.getRenderTickCounter().getTickProgress(true);
 
