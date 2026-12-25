@@ -495,7 +495,154 @@ public class RostVisualsClient implements ClientModInitializer {
 
 						client.world.addParticleClient(new DustParticleEffect(0xFF000000 | rgb, 1.2f), true, true, px, ty, pz, 0, 0.03, 0);
 					}
-	private static boolean isKeyJustPressed(long window, int keyCode) {
+						}
+				} else {
+					auraTarget = null;
+				}
+			}
+
+			if (client.targetedEntity instanceof LivingEntity targeted && targeted != client.player) {
+				currentTarget = targeted;
+				lastTargetTime = System.currentTimeMillis();
+			}
+
+			if (currentTarget != null) {
+				if (!currentTarget.isAlive()) {
+					triggerKillEffect(client.world, currentTarget);
+					currentTarget = null;
+				} else if (System.currentTimeMillis() - lastTargetTime > 4000L) {
+					currentTarget = null;
+				}
+			}
+
+			if (effectActive) {
+				effTicks++;
+				if (activeEffectType == 1) {
+					if (effTicks <= 5) {
+						double progress = effTicks / 5.0;
+						double hammerY = MathHelper.lerp(progress, effY + 12.0, effY + 0.5);
+						for (double dx = -0.6; dx <= 0.6; dx += 0.3) {
+							for (double dy = 0.0; dy <= 0.6; dy += 0.3) {
+								for (double dz = -0.35; dz <= 0.35; dz += 0.35) {
+									client.world.addParticleClient(ParticleTypes.END_ROD, true, true, effX + dx, hammerY + dy, effZ + dz, 0, -0.2, 0);
+								}
+							}
+						}
+						for (double hy = 0.7; hy <= 1.8; hy += 0.25) {
+							client.world.addParticleClient(ParticleTypes.ELECTRIC_SPARK, true, true, effX, hammerY + hy, effZ, 0, -0.2, 0);
+						}
+					} else {
+						if (effTicks == 6) {
+							LightningEntity lightning = new LightningEntity(EntityType.LIGHTNING_BOLT, client.world);
+							lightning.refreshPositionAfterTeleport(effX, effY, effZ);
+							lightning.setCosmetic(true);
+							client.world.addEntity(lightning);
+							for (int a = 0; a < 24; a++) {
+								double angle = (Math.PI * 2.0 * a) / 24.0;
+								client.world.addParticleClient(ParticleTypes.ELECTRIC_SPARK, true, true, effX, effY + 0.2, effZ,
+										Math.cos(angle) * 0.45, 0.05, Math.sin(angle) * 0.45);
+							}
+						}
+						for (int i = 0; i < 9; i++) {
+							double ox = (client.world.random.nextDouble() - 0.5) * 0.9;
+							double oz = (client.world.random.nextDouble() - 0.5) * 0.9;
+							double oy = client.world.random.nextDouble() * 1.8;
+							client.world.addParticleClient(ParticleTypes.SOUL_FIRE_FLAME, true, true, effX + ox, effY + oy, effZ + oz, 0, 0.14, 0);
+							client.world.addParticleClient(ParticleTypes.ELECTRIC_SPARK, true, true, effX + ox, effY + oy, effZ + oz, 0, 0.22, 0);
+						}
+					}
+					if (effTicks >= 22) effectActive = false;
+				} else if (activeEffectType == 2) {
+					if (effTicks <= 5) {
+						double t = effTicks / 5.0;
+						for (int step = 0; step <= 14; step++) {
+							double p = (step / 14.0) * t;
+							double px = MathHelper.lerp(p, effX + 3.5, effX);
+							double py = MathHelper.lerp(p, effY + 11.0, effY + 0.8);
+							double pz = MathHelper.lerp(p, effZ + 2.5, effZ);
+							client.world.addParticleClient(ParticleTypes.WAX_ON, true, true, px, py, pz, 0, 0, 0);
+						}
+					} else {
+						for (int i = 0; i < 8; i++) {
+							double ox = (client.world.random.nextDouble() - 0.5) * 1.0;
+							double oz = (client.world.random.nextDouble() - 0.5) * 1.0;
+							client.world.addParticleClient(ParticleTypes.WAX_ON, true, true, effX + ox, effY + 0.8, effZ + oz, 0, 0.16, 0);
+						}
+					}
+					if (effTicks >= 18) effectActive = false;
+				}
+			}
+
+			if (customSkyEnabled) {
+				if (skyMode == 1) client.world.getLevelProperties().setTimeOfDay(12850L);
+				else if (skyMode == 2) client.world.getLevelProperties().setTimeOfDay(18000L);
+				else if (skyMode == 3) client.world.getLevelProperties().setTimeOfDay(6000L);
+			}
+		});
+
+		AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
+			if (world.isClient() && entity instanceof LivingEntity living && entity != player) {
+				long now = System.currentTimeMillis();
+				currentTarget = living;
+				lastTargetTime = now;
+
+				if (hitAuraEnabled) {
+					auraTarget = living;
+					auraTicks = 8;
+				}
+
+				if (hitColorEnabled) {
+					DustParticleEffect hitTint = new DustParticleEffect(0xFF000000 | (getAccentColor() & 0x00FFFFFF), 1.4f);
+					for (int i = 0; i < 12; i++) {
+						double ox = (world.random.nextDouble() - 0.5) * 0.8;
+						double oy = world.random.nextDouble() * living.getHeight();
+						double oz = (world.random.nextDouble() - 0.5) * 0.8;
+						world.addParticleClient(hitTint, true, true, living.getX() + ox, living.getY() + oy, living.getZ() + oz, 0, 0.02, 0);
+					}
+				}
+
+				boolean isCrit = player.fallDistance > 0.0F
+						&& !player.isOnGround()
+						&& !player.isClimbing()
+						&& !player.isTouchingWater()
+						&& !player.hasStatusEffect(StatusEffects.BLINDNESS)
+						&& !player.hasVehicle();
+
+				if (isCrit && critSoundEnabled) {
+					SoundEvent sound = switch (critSoundMode) {
+						case 2 -> SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME;
+						case 3 -> SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP;
+						default -> SoundEvents.BLOCK_NOTE_BLOCK_BELL.value();
+					};
+					float pitch = (critSoundMode == 1) ? 1.55f : 1.25f;
+					player.playSound(sound, 1.0f, pitch);
+				}
+
+				if (hitParticlesEnabled) {
+					SimpleParticleType type = switch (particleStyle) {
+						case 1 -> ParticleTypes.ENCHANT;
+						case 2 -> ParticleTypes.HEART;
+						default -> ParticleTypes.END_ROD;
+					};
+					int count = fpsBoostEnabled ? 8 : 14;
+					for (int i = 0; i < count; i++) {
+						double vx = (world.random.nextDouble() - 0.5) * 0.35;
+						double vy = world.random.nextDouble() * 0.25 + 0.05;
+						double vz = (world.random.nextDouble() - 0.5) * 0.35;
+						world.addParticleClient(type, true, true, living.getX(), living.getY() + living.getHeight() * 0.6, living.getZ(), vx, vy, vz);
+					}
+				}
+			}
+			return ActionResult.PASS;
+		});
+
+		HudElementRegistry.attachElementAfter(
+				VanillaHudElements.HOTBAR,
+				Identifier.of("rostvisuals", "target_hud"),
+				this::renderHud
+		);
+	}
+private static boolean isKeyJustPressed(long window, int keyCode) {
 		boolean down = GLFW.glfwGetKey(window, keyCode) == GLFW.GLFW_PRESS;
 		if (down) {
 			return pressedKeysCache.add(keyCode);
@@ -731,6 +878,189 @@ public class RostVisualsClient implements ClientModInitializer {
 			int bw = client.textRenderer.getWidth(fullStr) + 24;
 			int bx = (wmX >= 0) ? wmX : (sw - bw - 10);
 			int by = wmY;
+	public static void saveConfig() {
+		saveConfigToPath(FabricLoader.getInstance().getConfigDir().resolve("rostvisuals.properties"));
+	}
+
+	public static void loadConfig() {
+		Path p = FabricLoader.getInstance().getConfigDir().resolve("rostvisuals.properties");
+		if (Files.exists(p)) loadConfigFromPath(p);
+	}
+
+	public static void saveConfigProfile(String profileName) {
+		String clean = profileName.replaceAll("[^a-zA-Z0-9_-]", "").toLowerCase(Locale.ROOT);
+		if (clean.isEmpty()) clean = "default";
+		saveConfigToPath(FabricLoader.getInstance().getConfigDir().resolve("rostvisuals_" + clean + ".properties"));
+	}
+
+	public static boolean loadConfigProfile(String profileName) {
+		String clean = profileName.replaceAll("[^a-zA-Z0-9_-]", "").toLowerCase(Locale.ROOT);
+		Path p = FabricLoader.getInstance().getConfigDir().resolve("rostvisuals_" + clean + ".properties");
+		if (Files.exists(p)) {
+			loadConfigFromPath(p);
+			saveConfig();
+			return true;
+		}
+		return false;
+	}
+
+	public static void deleteConfigProfile(String profileName) {
+		try {
+			String clean = profileName.replaceAll("[^a-zA-Z0-9_-]", "").toLowerCase(Locale.ROOT);
+			Files.deleteIfExists(FabricLoader.getInstance().getConfigDir().resolve("rostvisuals_" + clean + ".properties"));
+		} catch (Exception ignored) {
+		}
+	}
+
+	public static List<String> listConfigProfiles() {
+		List<String> profiles = new ArrayList<>();
+		try {
+			Path dir = FabricLoader.getInstance().getConfigDir();
+			try (var stream = Files.list(dir)) {
+				stream.forEach(p -> {
+					String fn = p.getFileName().toString();
+					if (fn.startsWith("rostvisuals_") && fn.endsWith(".properties")) {
+						profiles.add(fn.substring("rostvisuals_".length(), fn.length() - ".properties".length()));
+					}
+				});
+			}
+		} catch (Exception ignored) {
+		}
+		return profiles;
+	}
+
+	private static void saveConfigToPath(Path path) {
+		try {
+			Properties props = new Properties();
+			props.setProperty("handsEnabled", String.valueOf(handsEnabled));
+			props.setProperty("handsMode", String.valueOf(handsMode));
+			props.setProperty("chinaHatEnabled", String.valueOf(chinaHatEnabled));
+			props.setProperty("chinaHatMode", String.valueOf(chinaHatMode));
+			props.setProperty("hitAuraEnabled", String.valueOf(hitAuraEnabled));
+			props.setProperty("hitAuraMode", String.valueOf(hitAuraMode));
+			props.setProperty("killEffectEnabled", String.valueOf(killEffectEnabled));
+			props.setProperty("killEffectMode", String.valueOf(killEffectMode));
+			props.setProperty("totemEffectEnabled", String.valueOf(totemEffectEnabled));
+			props.setProperty("totemEffectMode", String.valueOf(totemEffectMode));
+			props.setProperty("fallDamageEnabled", String.valueOf(fallDamageEnabled));
+			props.setProperty("hitColorEnabled", String.valueOf(hitColorEnabled));
+			props.setProperty("hitParticlesEnabled", String.valueOf(hitParticlesEnabled));
+			props.setProperty("particleStyle", String.valueOf(particleStyle));
+			props.setProperty("jumpCirclesEnabled", String.valueOf(jumpCirclesEnabled));
+			props.setProperty("blockGridEnabled", String.valueOf(blockGridEnabled));
+			props.setProperty("chestFxEnabled", String.valueOf(chestFxEnabled));
+			props.setProperty("trailsEnabled", String.valueOf(trailsEnabled));
+			props.setProperty("customCrosshairEnabled", String.valueOf(customCrosshairEnabled));
+			props.setProperty("noHurtCamEnabled", String.valueOf(noHurtCamEnabled));
+			props.setProperty("watermarkEnabled", String.valueOf(watermarkEnabled));
+			props.setProperty("wmX", String.valueOf(wmX));
+			props.setProperty("wmY", String.valueOf(wmY));
+			props.setProperty("targetHudEnabled", String.valueOf(targetHudEnabled));
+			props.setProperty("thudX", String.valueOf(thudX));
+			props.setProperty("thudY", String.valueOf(thudY));
+			props.setProperty("potionHudEnabled", String.valueOf(potionHudEnabled));
+			props.setProperty("potX", String.valueOf(potX));
+			props.setProperty("potY", String.valueOf(potY));
+			props.setProperty("keybindsHudEnabled", String.valueOf(keybindsHudEnabled));
+			props.setProperty("kbX", String.valueOf(kbX));
+			props.setProperty("kbY", String.valueOf(kbY));
+			props.setProperty("deathWaypointEnabled", String.valueOf(deathWaypointEnabled));
+			props.setProperty("topHpEnabled", String.valueOf(topHpEnabled));
+			props.setProperty("keystrokesEnabled", String.valueOf(keystrokesEnabled));
+			props.setProperty("critSoundEnabled", String.valueOf(critSoundEnabled));
+			props.setProperty("critSoundMode", String.valueOf(critSoundMode));
+			props.setProperty("fullBrightEnabled", String.valueOf(fullBrightEnabled));
+			props.setProperty("customSkyEnabled", String.valueOf(customSkyEnabled));
+			props.setProperty("skyMode", String.valueOf(skyMode));
+			props.setProperty("noWeatherEnabled", String.valueOf(noWeatherEnabled));
+			props.setProperty("autoSprintEnabled", String.valueOf(autoSprintEnabled));
+			props.setProperty("autoFishEnabled", String.valueOf(autoFishEnabled));
+			props.setProperty("fpsBoostEnabled", String.valueOf(fpsBoostEnabled));
+			props.setProperty("hudTheme", String.valueOf(hudTheme));
+			props.setProperty("glassBlur", String.valueOf(glassBlur));
+
+			StringBuilder sb = new StringBuilder();
+			for (Map.Entry<Integer, String> e : keyBindingsMap.entrySet()) {
+				if (e.getKey() > 0 && e.getValue() != null && !e.getValue().isEmpty()) {
+					if (!sb.isEmpty()) sb.append(";;");
+					sb.append(e.getKey()).append("=>").append(e.getValue());
+				}
+			}
+			props.setProperty("keyBindingsMap", sb.toString());
+
+			try (OutputStream out = Files.newOutputStream(path)) {
+				props.store(out, "Rost Visuals Config");
+			}
+		} catch (Exception ignored) {
+		}
+	}
+
+	private static void loadConfigFromPath(Path path) {
+		try {
+			Properties props = new Properties();
+			try (InputStream in = Files.newInputStream(path)) {
+				props.load(in);
+			}
+			handsEnabled = Boolean.parseBoolean(props.getProperty("handsEnabled", "false"));
+			handsMode = Integer.parseInt(props.getProperty("handsMode", "0"));
+			chinaHatEnabled = Boolean.parseBoolean(props.getProperty("chinaHatEnabled", "true"));
+			chinaHatMode = Integer.parseInt(props.getProperty("chinaHatMode", "0"));
+			hitAuraEnabled = Boolean.parseBoolean(props.getProperty("hitAuraEnabled", "false"));
+			hitAuraMode = Integer.parseInt(props.getProperty("hitAuraMode", "0"));
+			killEffectEnabled = Boolean.parseBoolean(props.getProperty("killEffectEnabled", "false"));
+			killEffectMode = Integer.parseInt(props.getProperty("killEffectMode", "1"));
+			totemEffectEnabled = Boolean.parseBoolean(props.getProperty("totemEffectEnabled", "true"));
+			totemEffectMode = Integer.parseInt(props.getProperty("totemEffectMode", "0"));
+			fallDamageEnabled = Boolean.parseBoolean(props.getProperty("fallDamageEnabled", "true"));
+			hitColorEnabled = Boolean.parseBoolean(props.getProperty("hitColorEnabled", "false"));
+			hitParticlesEnabled = Boolean.parseBoolean(props.getProperty("hitParticlesEnabled", "false"));
+			particleStyle = Integer.parseInt(props.getProperty("particleStyle", "0"));
+			jumpCirclesEnabled = Boolean.parseBoolean(props.getProperty("jumpCirclesEnabled", "false"));
+			blockGridEnabled = Boolean.parseBoolean(props.getProperty("blockGridEnabled", "false"));
+			chestFxEnabled = Boolean.parseBoolean(props.getProperty("chestFxEnabled", "false"));
+			trailsEnabled = Boolean.parseBoolean(props.getProperty("trailsEnabled", "false"));
+			customCrosshairEnabled = Boolean.parseBoolean(props.getProperty("customCrosshairEnabled", "false"));
+			noHurtCamEnabled = Boolean.parseBoolean(props.getProperty("noHurtCamEnabled", "false"));
+			watermarkEnabled = Boolean.parseBoolean(props.getProperty("watermarkEnabled", "true"));
+			wmX = Integer.parseInt(props.getProperty("wmX", "-1"));
+			wmY = Integer.parseInt(props.getProperty("wmY", "26"));
+			targetHudEnabled = Boolean.parseBoolean(props.getProperty("targetHudEnabled", "true"));
+			thudX = Integer.parseInt(props.getProperty("thudX", "12"));
+			thudY = Integer.parseInt(props.getProperty("thudY", "-1"));
+			potionHudEnabled = Boolean.parseBoolean(props.getProperty("potionHudEnabled", "true"));
+			potX = Integer.parseInt(props.getProperty("potX", "-1"));
+			potY = Integer.parseInt(props.getProperty("potY", "-1"));
+			keybindsHudEnabled = Boolean.parseBoolean(props.getProperty("keybindsHudEnabled", "true"));
+			kbX = Integer.parseInt(props.getProperty("kbX", "10"));
+			kbY = Integer.parseInt(props.getProperty("kbY", "28"));
+			deathWaypointEnabled = Boolean.parseBoolean(props.getProperty("deathWaypointEnabled", "true"));
+			topHpEnabled = Boolean.parseBoolean(props.getProperty("topHpEnabled", "false"));
+			keystrokesEnabled = Boolean.parseBoolean(props.getProperty("keystrokesEnabled", "false"));
+			critSoundEnabled = Boolean.parseBoolean(props.getProperty("critSoundEnabled", "false"));
+			critSoundMode = Integer.parseInt(props.getProperty("critSoundMode", "1"));
+			fullBrightEnabled = Boolean.parseBoolean(props.getProperty("fullBrightEnabled", "false"));
+			customSkyEnabled = Boolean.parseBoolean(props.getProperty("customSkyEnabled", "false"));
+			skyMode = Integer.parseInt(props.getProperty("skyMode", "1"));
+			noWeatherEnabled = Boolean.parseBoolean(props.getProperty("noWeatherEnabled", "false"));
+			autoSprintEnabled = Boolean.parseBoolean(props.getProperty("autoSprintEnabled", "false"));
+			autoFishEnabled = Boolean.parseBoolean(props.getProperty("autoFishEnabled", "false"));
+			fpsBoostEnabled = Boolean.parseBoolean(props.getProperty("fpsBoostEnabled", "false"));
+			hudTheme = Integer.parseInt(props.getProperty("hudTheme", "5"));
+			glassBlur = Boolean.parseBoolean(props.getProperty("glassBlur", "true"));
+
+			keyBindingsMap.clear();
+			String mapStr = props.getProperty("keyBindingsMap", "");
+			if (!mapStr.isEmpty()) {
+				for (String item : mapStr.split(";;")) {
+					String[] kv = item.split("=>", 2);
+					if (kv.length == 2) {
+						keyBindingsMap.put(Integer.parseInt(kv[0]), kv[1]);
+					}
+				}
+			}
+		} catch (Exception ignored) {
+		}
+}
 
 	public static class PulseStyleScreen extends Screen {
 		private record ModuleCard(String name, String desc, Supplier<String> mode, Supplier<Boolean> enabled, Runnable toggle, Runnable cycle) {}
@@ -865,71 +1195,10 @@ public class RostVisualsClient implements ClientModInitializer {
 							() -> fallDamageEnabled, () -> fallDamageEnabled = !fallDamageEnabled, null));
 
 					list.add(new ModuleCard("Hit Color", "Вспышка при ударе", () -> "Неон",
-							() -> hitColorEnabled, () -> hitColorEnabled = !hitColorEnabled, null));
 
-					list.add(new ModuleCard("Particles", "Искры при атаке", () -> switch (particleStyle) {
-						case 1 -> "Магия";
-						case 2 -> "Сердца";
-						default -> "Звёзды";
-					}, () -> hitParticlesEnabled, () -> hitParticlesEnabled = !hitParticlesEnabled, () -> particleStyle = (particleStyle + 1) % 3));
-
-					list.add(new ModuleCard("Jump Circles", "Круги при прыжке", () -> "Неон",
-							() -> jumpCirclesEnabled, () -> jumpCirclesEnabled = !jumpCirclesEnabled, null));
-
-					list.add(new ModuleCard("Player Trails", "Светящийся след", () -> "Линия",
-							() -> trailsEnabled, () -> trailsEnabled = !trailsEnabled, null));
-
-					list.add(new ModuleCard("Block Grid", "Сетка блоков", () -> "Сетка",
-							() -> blockGridEnabled, () -> blockGridEnabled = !blockGridEnabled, null));
-
-					list.add(new ModuleCard("Chest Aura", "Кольца сундуков", () -> "Изумруд",
-							() -> chestFxEnabled, () -> chestFxEnabled = !chestFxEnabled, null));
-
-					list.add(new ModuleCard("Crosshair", "Неоновый прицел", () -> "Прицел",
-							() -> customCrosshairEnabled, () -> customCrosshairEnabled = !customCrosshairEnabled, null));
-
-					list.add(new ModuleCard("Render Tweaks", "Без тряски экрана", () -> "NoHurt",
-							() -> noHurtCamEnabled, () -> noHurtCamEnabled = !noHurtCamEnabled, null));
-				}
-				case 1 -> { // HUD
-					list.add(new ModuleCard("Watermark", "Капсула Ник/Пинг/FPS", () -> "Капсула",
-							() -> watermarkEnabled, () -> watermarkEnabled = !watermarkEnabled, null));
-
-					list.add(new ModuleCard("Target HUD", "Скин, HP и броня", () -> "Target",
-							() -> targetHudEnabled, () -> targetHudEnabled = !targetHudEnabled, null));
-
-					list.add(new ModuleCard("Potions", "Таймер зелий", () -> "Зелья",
-							() -> potionHudEnabled, () -> potionHudEnabled = !potionHudEnabled, null));
-
-					list.add(new ModuleCard("Keybinds List", "Список активных биндов", () -> "Слева",
-							() -> keybindsHudEnabled, () -> keybindsHudEnabled = !keybindsHudEnabled, null));
-
-					list.add(new ModuleCard("Death Waypoint", "Метка смерти 13м", () -> "Центр",
-							() -> deathWaypointEnabled, () -> deathWaypointEnabled = !deathWaypointEnabled, null));
-
-					list.add(new ModuleCard("Top HP", "Здоровье сверху", () -> "HP",
-							() -> topHpEnabled, () -> topHpEnabled = !topHpEnabled, null));
-
-					list.add(new ModuleCard("Keystrokes", "Клавиши WASD", () -> "WASD",
-							() -> keystrokesEnabled, () -> keystrokesEnabled = !keystrokesEnabled, null));
-				}
-				default -> { // Utilities
-					list.add(new ModuleCard("Crit Sound", "Звук при крите", () -> switch (critSoundMode) {
-						case 2 -> "Аметист";
-						case 3 -> "Опыт";
-						default -> "Колокол";
-					}, () -> critSoundEnabled, () -> critSoundEnabled = !critSoundEnabled, () -> critSoundMode = (critSoundMode % 3) + 1));
-
-					list.add(new ModuleCard("Full Bright", "Свет в темноте", () -> "Макс",
-							() -> fullBrightEnabled, () -> fullBrightEnabled = !fullBrightEnabled, null));
-
-					list.add(new ModuleCard("Custom Sky", "Время суток неба", () -> switch (skyMode) {
-						case 2 -> "Ночь";
-						case 3 -> "День";
-						default -> "Закат";
-					}, () -> customSkyEnabled, () -> customSkyEnabled = !customSkyEnabled, () -> skyMode = (skyMode % 3) + 1));
 
 	public static class PulseStyleScreen extends Screen {
+		
 		private record ModuleCard(String name, String desc, Supplier<String> mode, Supplier<Boolean> enabled, Runnable toggle, Runnable cycle) {}
 		private int topTab = 0; // 0 = Visuals, 1 = HUD, 2 = Utilities, 3 = Themes 3x3, 4 = Binds, 5 = Configs
 		private int page = 0;
