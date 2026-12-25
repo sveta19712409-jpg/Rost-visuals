@@ -449,7 +449,7 @@ public class RostVisualsClient implements ClientModInitializer {
 					}
 					if (effTicks >= 18) effectActive = false;
 				}
-			}
+			
 
 			if (customSkyEnabled) {
 				if (skyMode == 1) client.world.getLevelProperties().setTimeOfDay(12850L);
