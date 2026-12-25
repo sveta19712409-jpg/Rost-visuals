@@ -255,8 +255,26 @@ public class RostVisualsClient implements ClientModInitializer {
 				double pz = client.player.getZ();
 				if (!Double.isNaN(lastTrailX)) {
 					double dist = Math.hypot(px - lastTrailX, pz - lastTrailZ);
+											int steps = Math.max(3, (int) (dist * 10));
 					if (dist > 0.02 && dist < 3.0) {
-						int steps = Math.max(3, (int) (dist * 10));
+												DustParticleEffect trailDust = new DustParticleEffect(0xFF000000 | (getAccentColor() & 0x00FFFFFF), 1.05f);
+						for (int s = 0; s <= steps; s++) {
+							double t = s / (double) steps;
+							double ix = MathHelper.lerp(t, lastTrailX, px);
+							double iy = MathHelper.lerp(t, lastTrailY, py);
+							double iz = MathHelper.lerp(t, lastTrailZ, pz);
+							client.world.addParticleClient(trailDust, true, true, ix, iy, iz, 0, 0.005, 0);
+							client.world.addParticleClient(trailDust, true, true, ix, iy + 0.25, iz, 0, 0.005, 0);
+						}
+					}
+				}
+				lastTrailX = px;
+				lastTrailY = py;
+				lastTrailZ = pz;
+			} else {
+				lastTrailX = Double.NaN;
+			}
+
 			// Отслеживание срабатывания тотема (Totem Effect)
 			if (totemEffectEnabled) {
 				if (client.player.getHealth() <= 2.0f && client.player.getAbsorptionAmount() >= 4.0f && totemTicks == 0) {
