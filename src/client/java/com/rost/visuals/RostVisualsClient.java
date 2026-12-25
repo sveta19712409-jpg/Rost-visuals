@@ -767,6 +767,7 @@ private static boolean isKeyJustPressed(long window, int keyCode) {
 
 			int bh = 18;
 			int bw = client.textRenderer.getWidth(fullStr) + 24;
+						int by = wmY;
 			int bx = (wmX >= 0) ? wmX : (sw - bw - 10);
 						drawRoundedRect(context, bx - 1, by - 1, bw + 2, bh + 2, 10, (accent & 0x00FFFFFF) | 0x66000000);
 			drawRoundedRect(context, bx, by, bw, bh, 9, bgAlpha);
@@ -836,7 +837,7 @@ private static boolean isKeyJustPressed(long window, int keyCode) {
 		}
 
 		if (fallDamageEnabled && client.player.fallDistance > 3.0f && !client.player.isOnGround()) {
-			float dmg = Math.max(0.0f, client.player.fallDistance - 3.0f);
+						float dmg = (float) Math.max(0.0, client.player.fallDistance - 3.0);;
 			boolean lethal = dmg >= client.player.getHealth();
 			String fdStr = lethal
 					? String.format("☠ ПАДЕНИЕ: -%.1f HP (СМЕРТЬ)", dmg)
