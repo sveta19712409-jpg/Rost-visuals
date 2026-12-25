@@ -466,7 +466,7 @@ public class RostVisualsClient implements ClientModInitializer {
 						}
 					}
 					if (effTicks >= 18) effectActive = false;
-				}
+				}}
 			
 
 			if (customSkyEnabled) {
