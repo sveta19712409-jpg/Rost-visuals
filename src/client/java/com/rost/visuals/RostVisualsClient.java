@@ -58,7 +58,6 @@ public class RostVisualsClient implements ClientModInitializer {
 
 	private static long lastHitMarkerTime = 0L;
 
-	// Анимация килл-эффекта (Молот Тора / Золотое копьё)
 	private static boolean effectActive = false;
 	private static int activeEffectType = 0;
 	private static double effX, effY, effZ;
@@ -107,7 +106,6 @@ public class RostVisualsClient implements ClientModInitializer {
 			if (effectActive) {
 				effTicks++;
 				if (activeEffectType == 1) {
-					// МОЛОТ ТОРА: падение молота с неба, пронзание молнией и постепенное испарение
 					if (effTicks <= 5) {
 						double progress = effTicks / 5.0;
 						double hammerY = MathHelper.lerp(progress, effY + 12.0, effY + 0.5);
@@ -144,7 +142,6 @@ public class RostVisualsClient implements ClientModInitializer {
 					}
 					if (effTicks >= 22) effectActive = false;
 				} else if (activeEffectType == 2) {
-					// ЗОЛОТОЕ КОПЬЁ
 					if (effTicks <= 5) {
 						double t = effTicks / 5.0;
 						for (int step = 0; step <= 14; step++) {
@@ -247,3 +244,319 @@ public class RostVisualsClient implements ClientModInitializer {
 				world.addParticleClient(ParticleTypes.END_ROD, x, y + 1.0, z, vx, vy, vz);
 			}
 			if (client.player != null) {
+				world.playSound(client.player, x, y, z, SoundEvents.ENTITY_FIREWORK_ROCKET_BLAST, SoundCategory.PLAYERS, 1.0f, 1.2f);
+			}
+		}
+	}
+
+	public static int getAccentColor() {
+		return switch (hudTheme) {
+			case 1 -> 0xFF00E5FF;
+			case 2 -> 0xFFFF2A6D;
+			case 3 -> 0xFFFFD166;
+			default -> 0xFF9D4EDD;
+		};
+	}
+
+	public static int getSecondaryTextColor() {
+		return switch (hudTheme) {
+			case 1 -> 0xFFA5F3FC;
+			case 2 -> 0xFFFFB3C6;
+			case 3 -> 0xFFFFF3B0;
+			default -> 0xFFE0AAFF;
+		};
+	}
+
+	private void renderHud(DrawContext context, RenderTickCounter tickCounter) {
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client.player == null || client.options.hudHidden) return;
+
+		int sw = client.getWindow().getScaledWidth();
+		int sh = client.getWindow().getScaledHeight();
+		int accent = getAccentColor();
+
+		if (hitMarkerEnabled && System.currentTimeMillis() - lastHitMarkerTime < 180L) {
+			int cx = sw / 2;
+			int cy = sh / 2;
+			for (int i = 3; i <= 7; i++) {
+				context.fill(cx - i, cy - i, cx - i + 1, cy - i + 1, accent);
+				context.fill(cx + i, cy - i, cx + i + 1, cy - i + 1, accent);
+				context.fill(cx - i, cy + i, cx - i + 1, cy + i + 1, accent);
+				context.fill(cx + i, cy + i, cx + i + 1, cy + i + 1, accent);
+			}
+		}
+
+		if (topHpEnabled) {
+			float myHp = Math.max(0.0f, client.player.getHealth());
+			float myAbs = Math.max(0.0f, client.player.getAbsorptionAmount());
+			String hpStr = myAbs > 0.0f
+					? String.format("❤ %.1f HP (+%.1f)", myHp, myAbs)
+					: String.format("❤ %.1f HP", myHp);
+
+			int bw = client.textRenderer.getWidth(hpStr) + 16;
+			int bx = sw / 2 - bw / 2;
+			int by = 8;
+
+			context.fill(bx, by, bx + bw, by + 16, 0xCC12121C);
+			context.fill(bx, by + 15, bx + bw, by + 16, accent);
+			int textColor = myHp <= 6.0f ? 0xFFFF4D6D : getSecondaryTextColor();
+			context.drawCenteredTextWithShadow(client.textRenderer, hpStr, sw / 2, by + 4, textColor);
+		}
+
+		if (!targetHudEnabled) return;
+		LivingEntity target = currentTarget;
+		if (target == null && client.currentScreen instanceof PulseMenuScreen) {
+			target = client.player;
+		}
+		if (target == null) return;
+
+		int x = sw / 2 + 16;
+		int y = sh / 2 + 16;
+		int width = 140;
+		int height = 42;
+
+		context.fill(x, y, x + width, y + height, 0xCC12121C);
+		context.fill(x, y, x + width, y + 1, accent);
+		context.fill(x, y + height - 1, x + width, y + height, accent);
+		context.fill(x, y, x + 1, y + height, accent);
+		context.fill(x + width - 1, y, x + width, y + height, accent);
+
+		String name = target.getName().getString();
+		if (name.length() > 16) name = name.substring(0, 16);
+		context.drawText(client.textRenderer, name, x + 8, y + 7, 0xFFFFFFFF, true);
+
+		float hp = Math.max(0.0f, target.getHealth());
+		float maxHp = Math.max(1.0f, target.getMaxHealth());
+		animatedHealth = MathHelper.lerp(0.15f, animatedHealth, Math.min(hp, maxHp));
+
+		String hpText = String.format("%.1f HP", hp);
+		context.drawText(client.textRenderer, hpText, x + 8, y + 19, getSecondaryTextColor(), true);
+
+		int barX = x + 8;
+		int barY = y + 31;
+		int barW = width - 16;
+		int filledW = (int) (barW * MathHelper.clamp(animatedHealth / maxHp, 0.0f, 1.0f));
+
+		context.fill(barX, barY, barX + barW, barY + 5, 0xFF282438);
+		int barColor = (hp / maxHp) > 0.30f ? accent : 0xFFFF4D6D;
+		context.fill(barX, barY, barX + filledW, barY + 5, barColor);
+	}
+
+	public static void saveConfig() {
+		try {
+			Path path = FabricLoader.getInstance().getConfigDir().resolve("rostvisuals.properties");
+			Properties props = new Properties();
+			props.setProperty("targetHudEnabled", String.valueOf(targetHudEnabled));
+			props.setProperty("topHpEnabled", String.valueOf(topHpEnabled));
+			props.setProperty("hudTheme", String.valueOf(hudTheme));
+			props.setProperty("hitParticlesEnabled", String.valueOf(hitParticlesEnabled));
+			props.setProperty("particleStyle", String.valueOf(particleStyle));
+			props.setProperty("critSoundMode", String.valueOf(critSoundMode));
+			props.setProperty("killEffectMode", String.valueOf(killEffectMode));
+			props.setProperty("hitMarkerEnabled", String.valueOf(hitMarkerEnabled));
+			props.setProperty("skyMode", String.valueOf(skyMode));
+			props.setProperty("fpsBoostEnabled", String.valueOf(fpsBoostEnabled));
+			props.setProperty("noHurtCamEnabled", String.valueOf(noHurtCamEnabled));
+			try (OutputStream out = Files.newOutputStream(path)) {
+				props.store(out, "Rost Visuals Config");
+			}
+		} catch (Exception ignored) {
+		}
+	}
+
+	public static void loadConfig() {
+		try {
+			Path path = FabricLoader.getInstance().getConfigDir().resolve("rostvisuals.properties");
+			if (!Files.exists(path)) return;
+			Properties props = new Properties();
+			try (InputStream in = Files.newInputStream(path)) {
+				props.load(in);
+			}
+			targetHudEnabled = Boolean.parseBoolean(props.getProperty("targetHudEnabled", "true"));
+			topHpEnabled = Boolean.parseBoolean(props.getProperty("topHpEnabled", "true"));
+			hudTheme = Integer.parseInt(props.getProperty("hudTheme", "0"));
+			hitParticlesEnabled = Boolean.parseBoolean(props.getProperty("hitParticlesEnabled", "true"));
+			particleStyle = Integer.parseInt(props.getProperty("particleStyle", "0"));
+			critSoundMode = Integer.parseInt(props.getProperty("critSoundMode", "1"));
+			killEffectMode = Integer.parseInt(props.getProperty("killEffectMode", "1"));
+			hitMarkerEnabled = Boolean.parseBoolean(props.getProperty("hitMarkerEnabled", "true"));
+			skyMode = Integer.parseInt(props.getProperty("skyMode", "1"));
+			fpsBoostEnabled = Boolean.parseBoolean(props.getProperty("fpsBoostEnabled", "true"));
+			noHurtCamEnabled = Boolean.parseBoolean(props.getProperty("noHurtCamEnabled", "true"));
+		} catch (Exception ignored) {
+		}
+	}
+
+	public static class PulseMenuScreen extends Screen {
+		public PulseMenuScreen() {
+			super(Text.literal("Rost Visuals"));
+		}
+
+		@Override
+		protected void init() {
+			int cx = this.width / 2 - 110;
+			int sy = this.height / 2 - 114;
+			int w = 220;
+			int h = 17;
+
+			this.addDrawableChild(ButtonWidget.builder(getTargetText(), b -> {
+				targetHudEnabled = !targetHudEnabled;
+				b.setMessage(getTargetText());
+				saveConfig();
+			}).dimensions(cx, sy, w, h).build());
+
+			this.addDrawableChild(ButtonWidget.builder(getTopHpText(), b -> {
+				topHpEnabled = !topHpEnabled;
+				b.setMessage(getTopHpText());
+				saveConfig();
+			}).dimensions(cx, sy + 19, w, h).build());
+
+			this.addDrawableChild(ButtonWidget.builder(getColorText(), b -> {
+				hudTheme = (hudTheme + 1) % 4;
+				b.setMessage(getColorText());
+				saveConfig();
+			}).dimensions(cx, sy + 38, w, h).build());
+
+			this.addDrawableChild(ButtonWidget.builder(getKillEffectText(), b -> {
+				killEffectMode = (killEffectMode + 1) % 4;
+				b.setMessage(getKillEffectText());
+				saveConfig();
+			}).dimensions(cx, sy + 57, w, h).build());
+
+			this.addDrawableChild(ButtonWidget.builder(getCritSoundText(), b -> {
+				critSoundMode = (critSoundMode + 1) % 4;
+				b.setMessage(getCritSoundText());
+				saveConfig();
+			}).dimensions(cx, sy + 76, w, h).build());
+
+			this.addDrawableChild(ButtonWidget.builder(getHitMarkerText(), b -> {
+				hitMarkerEnabled = !hitMarkerEnabled;
+				b.setMessage(getHitMarkerText());
+				saveConfig();
+			}).dimensions(cx, sy + 95, w, h).build());
+
+			this.addDrawableChild(ButtonWidget.builder(getParticlesText(), b -> {
+				hitParticlesEnabled = !hitParticlesEnabled;
+				b.setMessage(getParticlesText());
+				saveConfig();
+			}).dimensions(cx, sy + 114, w, h).build());
+
+			this.addDrawableChild(ButtonWidget.builder(getStyleText(), b -> {
+				particleStyle = (particleStyle + 1) % 3;
+				b.setMessage(getStyleText());
+				saveConfig();
+			}).dimensions(cx, sy + 133, w, h).build());
+
+			this.addDrawableChild(ButtonWidget.builder(getSkyText(), b -> {
+				skyMode = (skyMode + 1) % 4;
+				b.setMessage(getSkyText());
+				saveConfig();
+			}).dimensions(cx, sy + 152, w, h).build());
+
+			this.addDrawableChild(ButtonWidget.builder(getFpsText(), b -> {
+				fpsBoostEnabled = !fpsBoostEnabled;
+				b.setMessage(getFpsText());
+				saveConfig();
+			}).dimensions(cx, sy + 171, w, h).build());
+
+			this.addDrawableChild(ButtonWidget.builder(getHurtCamText(), b -> {
+				noHurtCamEnabled = !noHurtCamEnabled;
+				b.setMessage(getHurtCamText());
+				saveConfig();
+			}).dimensions(cx, sy + 190, w, h).build());
+
+			this.addDrawableChild(ButtonWidget.builder(Text.literal("Закрыть"), b -> this.close())
+					.dimensions(this.width / 2 - 50, sy + 212, 100, 17).build());
+		}
+
+		private Text getTargetText() {
+			return Text.literal("Target HUD: " + (targetHudEnabled ? "ВКЛ" : "ВЫКЛ"));
+		}
+
+		private Text getTopHpText() {
+			return Text.literal("Моё HP сверху: " + (topHpEnabled ? "ВКЛ" : "ВЫКЛ"));
+		}
+
+		private Text getColorText() {
+			String s = switch (hudTheme) {
+				case 1 -> "Голубой";
+				case 2 -> "Малиновый";
+				case 3 -> "Золотой";
+				default -> "Фиолетовый";
+			};
+			return Text.literal("Цвет HUD: " + s);
+		}
+
+		private Text getKillEffectText() {
+			String s = switch (killEffectMode) {
+				case 1 -> "Молот Тора";
+				case 2 -> "Золотое копьё";
+				case 3 -> "Неон-салют";
+				default -> "ВЫКЛ";
+			};
+			return Text.literal("Килл-эффект: " + s);
+		}
+
+		private Text getCritSoundText() {
+			String s = switch (critSoundMode) {
+				case 1 -> "Колокольчик";
+				case 2 -> "Аметист";
+				case 3 -> "Опыт (Orb)";
+				default -> "Стандарт";
+			};
+			return Text.literal("Звук крита: " + s);
+		}
+
+		private Text getHitMarkerText() {
+			return Text.literal("Хитмаркер прицела: " + (hitMarkerEnabled ? "ВКЛ" : "ВЫКЛ"));
+		}
+
+		private Text getParticlesText() {
+			return Text.literal("Партиклы удара: " + (hitParticlesEnabled ? "ВКЛ" : "ВЫКЛ"));
+		}
+
+		private Text getStyleText() {
+			String s = switch (particleStyle) {
+				case 1 -> "Магия";
+				case 2 -> "Сердечки";
+				default -> "Звёзды";
+			};
+			return Text.literal("Вид партиклов: " + s);
+		}
+
+		private Text getSkyText() {
+			String s = switch (skyMode) {
+				case 1 -> "Закат";
+				case 2 -> "Ночь";
+				case 3 -> "День";
+				default -> "Сервер";
+			};
+			return Text.literal("Приятное небо: " + s);
+		}
+
+		private Text getFpsText() {
+		return Text.literal("FPS Boost (без облаков): " + (fpsBoostEnabled ? "ВКЛ" : "ВЫКЛ"));
+	}
+
+	private Text getHurtCamText() {
+		return Text.literal("Без тряски камеры: " + (noHurtCamEnabled ? "ВКЛ" : "ВЫКЛ"));
+	}
+
+	@Override
+	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+		int cx = this.width / 2 - 122;
+		int cy = this.height / 2 - 130;
+		int accent = getAccentColor();
+
+		context.fill(cx, cy, cx + 244, cy + 365, 0xDD101018);
+		context.fill(cx, cy, cx + 244, cy + 2, accent);
+		context.drawCenteredTextWithShadow(this.textRenderer, "ROST VISUALS // 1.21.11", this.width / 2, cy + 7, getSecondaryTextColor());
+		super.render(context, mouseX, mouseY, delta);
+	}
+
+	@Override
+	public boolean shouldPause() {
+		return false;
+	}
+}
+}
